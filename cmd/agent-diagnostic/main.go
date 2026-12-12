@@ -75,7 +75,7 @@ func main() {
 
 	var rootHandler http.Handler = protectedHandler(cfg, keys, logger, mcpSrv)
 	rootHandler = requestDeadline(cfg.RequestTimeout, rootHandler)
-	rootHandler = concurrencyLimit(cfg.MaxConcurrentRequests, rootHandler)
+	rootHandler = concurrencyLimit(cfg.MaxConcurrentRequests, cfg.MaxConcurrentStreams, rootHandler)
 	rootHandler = hostChecker(cfg.AllowedHosts, rootHandler)
 	mux.Handle("/", loggingMiddleware(logger, rootHandler))
 
@@ -173,19 +173,34 @@ func requestDeadline(timeout time.Duration, next http.Handler) http.Handler {
 	})
 }
 
-func concurrencyLimit(maxInFlight int, next http.Handler) http.Handler {
+func concurrencyLimit(maxInFlight, maxStreams int, next http.Handler) http.Handler {
 	if maxInFlight <= 0 {
-		return next
+		maxInFlight = 1 << 20
 	}
-	sem := make(chan struct{}, maxInFlight)
+	if maxStreams <= 0 {
+		maxStreams = 1 << 20
+	}
+	requestSlots := make(chan struct{}, maxInFlight)
+	streamSlots := make(chan struct{}, maxStreams)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Long-lived GET/HEAD (SSE, streamable GET) draw from a separate pool so
+		// an idle stream cannot starve POST/DELETE request processing (finding 003).
+		isStream := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
+		sem := requestSlots
+		if isStream {
+			sem = streamSlots
+		}
 		select {
 		case sem <- struct{}{}:
 			defer func() { <-sem }()
 			next.ServeHTTP(w, r)
 		default:
 			w.Header().Set("Retry-After", "1")
-			http.Error(w, "too many in-flight requests", http.StatusTooManyRequests)
+			if isStream {
+				http.Error(w, "too many in-flight streams", http.StatusTooManyRequests)
+			} else {
+				http.Error(w, "too many in-flight requests", http.StatusTooManyRequests)
+			}
 		}
 	})
 }

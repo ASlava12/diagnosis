@@ -148,17 +148,15 @@ func (s *Service) ReadFileArg(ctx context.Context, base string, args map[string]
 	if err != nil {
 		return nil, err
 	}
-	data, err := s.FS.ReadFile(path)
+	data, truncated, err := s.FS.ReadFileUnderCapped(base, path, s.Limits.MaxOutputBytes)
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(data)) > s.Limits.MaxOutputBytes {
-		data = data[:s.Limits.MaxOutputBytes]
-	}
 	return map[string]any{
-		"path":  filepath.Clean(p),
-		"bytes": len(data),
-		"text":  strings.ToValidUTF8(string(data), "\ufffd"),
+		"path":      filepath.Clean(p),
+		"bytes":     len(data),
+		"truncated": truncated,
+		"text":      strings.ToValidUTF8(string(data), "\ufffd"),
 	}, nil
 }
 
@@ -171,7 +169,7 @@ func (s *Service) ListDirArg(ctx context.Context, base string, args map[string]a
 	if err != nil {
 		return nil, err
 	}
-	names, err := s.FS.ReadDir(path)
+	names, err := s.FS.ReadDirUnder(base, path)
 	if err != nil {
 		return nil, err
 	}

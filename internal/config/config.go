@@ -24,6 +24,7 @@ type Config struct {
 	DisableLocalhostProtect bool          `json:"disable_localhost_protection"`
 	MaxRequestBodyBytes     int64         `json:"max_request_body_bytes"`
 	MaxConcurrentRequests   int           `json:"max_concurrent_requests"`
+	MaxConcurrentStreams    int           `json:"max_concurrent_streams"`
 	RequestTimeout          time.Duration `json:"request_timeout"`
 	SessionTimeout          time.Duration `json:"session_timeout"`
 	CommandTimeout          time.Duration `json:"command_timeout"`
@@ -53,6 +54,7 @@ func Load() (*Config, error) {
 		DisableLocalhostProtect: envBool("DIAG_DISABLE_LOCALHOST_PROTECTION", false),
 		MaxRequestBodyBytes:     envInt64("DIAG_MAX_REQUEST_BODY_BYTES", 4<<20),
 		MaxConcurrentRequests:   int(envInt64("DIAG_MAX_CONCURRENT_REQUESTS", 64)),
+		MaxConcurrentStreams:    int(envInt64("DIAG_MAX_CONCURRENT_STREAMS", 64)),
 		RequestTimeout:          envDuration("DIAG_REQUEST_TIMEOUT", 30*time.Second),
 		SessionTimeout:          envDuration("DIAG_SESSION_TIMEOUT", 5*time.Minute),
 		CommandTimeout:          envDuration("DIAG_COMMAND_TIMEOUT", 5*time.Second),
