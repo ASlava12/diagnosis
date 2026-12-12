@@ -1,0 +1,96 @@
+package mcpserver
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/ASlava12/diagnosis/internal/codemode"
+	"github.com/ASlava12/diagnosis/internal/diag"
+)
+
+func TestServerExposesReadOnlyToolsAndCodeMode(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	proc := filepath.Join(root, "proc")
+	sys := filepath.Join(root, "sys")
+	etc := filepath.Join(root, "etc")
+	if err := os.MkdirAll(proc, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(sys, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(etc, 0755); err != nil {
+		t.Fatal(err)
+	}
+	svc := &diag.Service{
+		FS:       diag.NewSafeFS(proc, sys, etc),
+		BaseProc: proc,
+		BaseSys:  sys,
+		BaseEtc:  etc,
+		Limits:   diag.Limits{MaxResultItems: 100, MaxOutputBytes: 1 << 20, MaxSteps: 10, MaxIterations: 100, MaxDepth: 10},
+	}
+	srv := NewServer(Options{Name: "agent-diagnostic-test", Version: "test", Diag: svc, CodeModeLimits: codemode.DefaultLimits()})
+
+	clientTransport, serverTransport := mcp.NewInMemoryTransports()
+	serverSession, err := srv.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = serverSession.Close() }()
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "test"}, nil)
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = clientSession.Close() }()
+
+	tools, err := clientSession.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, tool := range tools.Tools {
+		found[tool.Name] = true
+	}
+	for _, want := range []string{"list_processes", "get_sysctl", "get_disk_smart", "get_temperatures", "get_system_info", "get_cpu_info", "list_disks", "list_filesystems", "get_dns", "code_mode"} {
+		if !found[want] {
+			t.Fatalf("tool %q not exposed: %v", want, found)
+		}
+	}
+
+	res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
+		Name: "code_mode",
+		Arguments: map[string]any{
+			"program": map[string]any{
+				"version": 1,
+				"steps": []any{
+					map[string]any{
+						"id":     "summary",
+						"op":     "object",
+						"fields": map[string]any{"ok": "literal", "read_only": "true"},
+					},
+				},
+				"output": "#summary",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IsError {
+		t.Fatalf("code_mode returned error: %#v", res)
+	}
+	m, ok := res.StructuredContent.(map[string]any)
+	if !ok {
+		t.Fatalf("structured content not a map: %#v", res.StructuredContent)
+	}
+	if m["ok"] != "literal" || m["read_only"] != "true" {
+		t.Fatalf("unexpected structured content: %#v", m)
+	}
+}

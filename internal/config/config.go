@@ -1,0 +1,298 @@
+// Package config loads service configuration from environment and files.
+package config
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config contains runtime configuration for the diagnostic MCP server.
+type Config struct {
+	Addr                    string        `json:"addr"`
+	Path                    string        `json:"path"`
+	Transport               string        `json:"transport"`
+	SSEPath                 string        `json:"sse_path"`
+	Stateless               bool          `json:"stateless"`
+	AllowedHosts            []string      `json:"allowed_hosts"`
+	DisableLocalhostProtect bool          `json:"disable_localhost_protection"`
+	MaxRequestBodyBytes     int64         `json:"max_request_body_bytes"`
+	MaxConcurrentRequests   int           `json:"max_concurrent_requests"`
+	RequestTimeout          time.Duration `json:"request_timeout"`
+	SessionTimeout          time.Duration `json:"session_timeout"`
+	CommandTimeout          time.Duration `json:"command_timeout"`
+	MaxOutputBytes          int64         `json:"max_output_bytes"`
+	MaxSteps                int           `json:"max_steps"`
+	MaxIterations           int           `json:"max_iterations"`
+	MaxProcessScan          int           `json:"max_process_scan"`
+	MaxCPUSample            int           `json:"max_cpu_sample"`
+	MaxResultItems          int           `json:"max_result_items"`
+	MaxJSONDepth            int           `json:"max_json_depth"`
+	TLSCertFile             string        `json:"tls_cert_file"`
+	TLSKeyFile              string        `json:"tls_key_file"`
+	TLSClientCAFile         string        `json:"tls_client_ca_file"`
+	TLSMinVersion           string        `json:"tls_min_version"`
+	Keys                    []string      `json:"-"`
+}
+
+// Load reads environment, including optional key file.
+func Load() (*Config, error) {
+	cfg := &Config{
+		Addr:                    envStr("DIAG_ADDR", ":8080"),
+		Path:                    envStr("DIAG_MCP_PATH", "/mcp"),
+		Transport:               envStr("DIAG_TRANSPORT", "streamable"),
+		SSEPath:                 envStr("DIAG_SSE_PATH", "/sse"),
+		Stateless:               envBool("DIAG_STATELESS", false),
+		AllowedHosts:            envList("DIAG_ALLOWED_HOSTS"),
+		DisableLocalhostProtect: envBool("DIAG_DISABLE_LOCALHOST_PROTECTION", false),
+		MaxRequestBodyBytes:     envInt64("DIAG_MAX_REQUEST_BODY_BYTES", 4<<20),
+		MaxConcurrentRequests:   int(envInt64("DIAG_MAX_CONCURRENT_REQUESTS", 64)),
+		RequestTimeout:          envDuration("DIAG_REQUEST_TIMEOUT", 30*time.Second),
+		SessionTimeout:          envDuration("DIAG_SESSION_TIMEOUT", 5*time.Minute),
+		CommandTimeout:          envDuration("DIAG_COMMAND_TIMEOUT", 5*time.Second),
+		MaxOutputBytes:          envInt64("DIAG_MAX_OUTPUT_BYTES", 2<<20),
+		MaxSteps:                int(envInt64("DIAG_MAX_STEPS", 50)),
+		MaxIterations:           int(envInt64("DIAG_MAX_ITERATIONS", 2000)),
+		MaxProcessScan:          int(envInt64("DIAG_MAX_PROCESS_SCAN", 5000)),
+		MaxCPUSample:            int(envInt64("DIAG_MAX_CPU_SAMPLE", 200)),
+		MaxResultItems:          int(envInt64("DIAG_MAX_RESULT_ITEMS", 1000)),
+		MaxJSONDepth:            int(envInt64("DIAG_MAX_JSON_DEPTH", 30)),
+		TLSCertFile:             envStr("DIAG_TLS_CERT_FILE", ""),
+		TLSKeyFile:              envStr("DIAG_TLS_KEY_FILE", ""),
+		TLSClientCAFile:         envStr("DIAG_TLS_CLIENT_CA_FILE", ""),
+		TLSMinVersion:           envStr("DIAG_TLS_MIN_VERSION", "1.2"),
+	}
+	switch strings.ToLower(cfg.Transport) {
+	case "streamable", "sse", "both":
+	default:
+		return nil, fmt.Errorf("DIAG_TRANSPORT must be streamable, sse or both")
+	}
+	if cfg.Path == "" {
+		return nil, fmt.Errorf("DIAG_MCP_PATH is empty")
+	}
+	if cfg.SSEPath == "" {
+		return nil, fmt.Errorf("DIAG_SSE_PATH is empty")
+	}
+	if (cfg.TLSCertFile == "") != (cfg.TLSKeyFile == "") {
+		return nil, fmt.Errorf("DIAG_TLS_CERT_FILE and DIAG_TLS_KEY_FILE must both be set or both empty")
+	}
+	if cfg.TLSClientCAFile != "" && !cfg.TLSEnabled() {
+		return nil, fmt.Errorf("DIAG_TLS_CLIENT_CA_FILE (mTLS) requires DIAG_TLS_CERT_FILE and DIAG_TLS_KEY_FILE")
+	}
+	switch cfg.TLSMinVersion {
+	case "1.0", "1.1", "1.2", "1.3":
+	default:
+		return nil, fmt.Errorf("DIAG_TLS_MIN_VERSION must be 1.0, 1.1, 1.2 or 1.3")
+	}
+	keys, err := loadKeys()
+	if err != nil {
+		return nil, err
+	}
+	cfg.Keys = keys
+	if len(cfg.Keys) == 0 {
+		return nil, fmt.Errorf("no API keys configured: set DIAGNOSTIC_API_KEYS or DIAGNOSTIC_API_KEYS_FILE")
+	}
+	return cfg, nil
+}
+
+func loadKeys() ([]string, error) {
+	var keys []string
+	if envKeys := envStr("DIAGNOSTIC_API_KEYS", ""); envKeys != "" {
+		keys = append(keys, splitTrim(envKeys, ",\n")...)
+	}
+	files := envList("DIAGNOSTIC_API_KEYS_FILE")
+	for _, file := range files {
+		fileKeys, err := loadKeyFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("load key file %q: %w", file, err)
+		}
+		keys = append(keys, fileKeys...)
+	}
+	return dedup(keys), nil
+}
+
+func loadKeyFile(path string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return nil, err
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".json":
+		return parseKeyJSON(data)
+	default:
+		var out []string
+		for _, line := range splitTrim(string(data), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			out = append(out, line)
+		}
+		return out, nil
+	}
+}
+
+type jsonKeys struct {
+	Keys []struct {
+		ID           string `json:"id"`
+		Key          string `json:"key"`
+		SHA256       string `json:"sha256"`
+		KeySHA256Hex string `json:"key_sha256_hex"`
+		Disabled     bool   `json:"disabled"`
+	} `json:"keys"`
+	APIKeys []string          `json:"api_keys"`
+	KeysMap map[string]string `json:"keys_map"`
+}
+
+func parseKeyJSON(data []byte) ([]string, error) {
+	var j jsonKeys
+	if err := json.Unmarshal(data, &j); err != nil {
+		var array []string
+		if err2 := json.Unmarshal(data, &array); err2 == nil {
+			return dedup(array), nil
+		}
+		return nil, err
+	}
+	var out []string
+	for _, k := range j.Keys {
+		if k.Disabled {
+			continue
+		}
+		hash := firstNonEmpty(k.SHA256, k.KeySHA256Hex)
+		if hash != "" {
+			out = append(out, normalizeHash(hash))
+			continue
+		}
+		if k.Key != "" {
+			out = append(out, k.Key)
+			continue
+		}
+		if k.ID != "" {
+			out = append(out, k.ID)
+		}
+	}
+	out = append(out, j.APIKeys...)
+	for _, v := range j.KeysMap {
+		out = append(out, v)
+	}
+	return dedup(out), nil
+}
+
+func normalizeHash(h string) string {
+	h = strings.TrimSpace(h)
+	h = strings.ToLower(h)
+	if strings.HasPrefix(h, "sha256:") {
+		return h
+	}
+	if _, err := hex.DecodeString(h); err == nil && len(h) == 2*sha256.Size {
+		return "sha256:" + h
+	}
+	return h
+}
+
+func envStr(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok && strings.TrimSpace(v) != "" {
+		return strings.TrimSpace(v)
+	}
+	return fallback
+}
+
+func envList(key string) []string {
+	v := os.Getenv(key)
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	return dedup(splitTrim(v, ",\n"))
+}
+
+func envBool(key string, fallback bool) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	if v == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
+}
+
+func envInt64(key string, fallback int64) int64 {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return fallback
+	}
+	return n
+}
+
+func envDuration(key string, fallback time.Duration) time.Duration {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return fallback
+	}
+	return d
+}
+
+func splitTrim(s, seps string) []string {
+	fields := strings.FieldsFunc(s, func(r rune) bool {
+		return strings.ContainsRune(seps, r)
+	})
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		f = strings.TrimSpace(f)
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func dedup(in []string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// TLSEnabled reports whether HTTPS with a server certificate is configured.
+func (c *Config) TLSEnabled() bool {
+	return c != nil && c.TLSCertFile != "" && c.TLSKeyFile != ""
+}
+
+// MTLSRequired reports whether client certificates must be presented and verified.
+func (c *Config) MTLSRequired() bool {
+	return c.TLSEnabled() && c.TLSClientCAFile != ""
+}
