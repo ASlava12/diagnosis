@@ -19,7 +19,7 @@ type sampleInfo struct {
 }
 
 // A fresh successful sample and the executable that produced it must both
-// exist. Checking mode bits does not require execution in the MCP sandbox.
+// exist. The agent checks ownership and pins without executing the utility.
 func (s *Service) installed(path string) bool {
 	if s.UtilityRoot == "" {
 		return false
@@ -92,6 +92,11 @@ func diskSmart(disks []snapshot.Disk, meta sampleInfo, args map[string]any) (any
 	return selectDisk(disks, meta, device)
 }
 
+type diskReport struct {
+	sampleInfo
+	Disks []snapshot.Disk `json:"disks"`
+}
+
 func selectDisk(disks []snapshot.Disk, meta sampleInfo, device string) (any, error) {
 	meta.Available = false
 	for _, disk := range disks {
@@ -111,8 +116,5 @@ func selectDisk(disks []snapshot.Disk, meta sampleInfo, device string) (any, err
 	if disks == nil {
 		disks = []snapshot.Disk{}
 	}
-	return struct {
-		sampleInfo
-		Disks []snapshot.Disk `json:"disks"`
-	}{meta, disks}, nil
+	return diskReport{meta, disks}, nil
 }

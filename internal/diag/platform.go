@@ -2,7 +2,7 @@ package diag
 
 import (
 	"context"
-	"encoding/json"
+
 	"time"
 
 	"github.com/ASlava12/diagnosis/internal/snapshot"
@@ -91,9 +91,7 @@ func (s *Service) cachedHealth(record func(string, int, string), include func(st
 	if include("smart") {
 		if fn := s.optionalTools()["get_disk_smart"]; fn != nil {
 			raw, _ := fn(context.Background(), nil)
-			b, _ := json.Marshal(raw)
-			var d struct{ Disks []snapshot.Disk }
-			if json.Unmarshal(b, &d) == nil {
+			if d, ok := raw.(diskReport); ok {
 				for _, disk := range d.Disks {
 					level := map[string]int{"failed": 3, "warning": 2, "passed": 1}[disk.Health]
 					record("smart "+disk.Device, level, disk.Health)

@@ -142,6 +142,9 @@ func (s *Service) report(ctx context.Context, args result, diagnose bool) (any, 
 			params = result{"sort_by": "cpu", "order": "desc", "limit": limit}
 		}
 		val, err := s.dispatch(ctx, metric, params)
+		if d, ok := val.(diskReport); ok {
+			val = result{"disks": d.Disks, "age_seconds": d.Age}
+		}
 		row, ok := val.(result)
 		if err != nil || !ok || len(row) == 0 {
 			missing = append(missing, metric)
