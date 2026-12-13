@@ -17,7 +17,7 @@ func DecodeStatus(b []byte, path string, now time.Time) (Status, error) {
 	}
 	switch path {
 	case DockerFile:
-		if s.Manager != "" || s.Units != nil || s.Readings != nil || len(s.Containers) > 512 {
+		if s.Volumes != nil || s.Vdevs != nil || s.Manager != "" || s.Units != nil || s.Readings != nil || len(s.Containers) > 512 {
 			return Status{}, ErrInvalid
 		}
 		seen := map[string]bool{}
@@ -30,6 +30,19 @@ func DecodeStatus(b []byte, path string, now time.Time) (Status, error) {
 			seen[c.ID] = true
 		}
 	case StatusFile:
+		if len(s.Volumes) > 128 || len(s.Vdevs) > 128 {
+			return Status{}, ErrInvalid
+		}
+		for _, v := range s.Volumes {
+			if !v.Valid() {
+				return Status{}, ErrInvalid
+			}
+		}
+		for _, v := range s.Vdevs {
+			if !v.Valid() {
+				return Status{}, ErrInvalid
+			}
+		}
 		if s.Containers != nil || len(s.Units) > 1024 || !slices.Contains([]string{"", "systemd", "sysv", "upstart"}, s.Manager) {
 			return Status{}, ErrInvalid
 		}

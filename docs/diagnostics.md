@@ -102,3 +102,12 @@ Identical concurrent default queries share one collection. Cache lifetimes are o
 `get_bonding_status` and `get_bridge_status` read interface membership and state from sysfs. `get_socket_pressure` compares TCP socket memory in pages with the kernel thresholds. Crossing the middle threshold is an observation, without a claim about the kernel's current pressure mode.
 
 With history enabled, two recent samples retain counters for up to 64 non-loopback interfaces in addition to the fixed history ring. `get_network_saturation` reports receive and transmit separately in bits per second and as percentages of the reported link speed. Virtual interfaces can have synthetic speeds. `get_tcp_retransmissions` reports host TCP segment deltas and retransmits per second. Both tools require two valid samples. Rates are omitted when counters decrease, the interval is invalid or the newest sample is older than 30 seconds.
+
+## Storage sources
+
+- `get_multipath_status` reads SCSI states of visible device-mapper multipath members. It omits WWIDs and makes no inference about the active path selected by multipathd.
+- `get_btrfs_status` reads [Btrfs sysfs](https://btrfs.readthedocs.io/en/latest/ch-sysfs.html) allocation counters and available device errors. Utilization is relative to allocated chunks. Filesystem indexes are local to the sample.
+- `get_lvm_status` uses [LVM fullreport](https://man7.org/linux/man-pages/man8/lvm-fullreport.8.html) in read-only mode. PV, VG and LV capacities are in bytes. Unsupported names and paths are omitted.
+- `get_zfs_health` parses [zpool status](https://openzfs.github.io/openzfs-docs/man/master/8/zpool-status.8.html) with precise counters. Index zero is the pool. Other rows represent vdevs in report order. Only recognized kernel device names are exposed. File paths and diagnostic text are discarded.
+
+LVM and ZFS require approved executable hashes, access from the isolated status collector and a fresh validated snapshot. Default permissions may prevent device access. Missing data hides the corresponding tool. The agent never opens raw disks or a storage management socket.

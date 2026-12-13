@@ -24,6 +24,20 @@ func (s *Service) status(path string) snapshot.Status {
 func (s *Service) platformTools() map[string]handler {
 	out := map[string]handler{}
 	st := s.status(snapshot.StatusFile)
+	if len(st.Volumes) > 0 && s.installed(snapshot.LVM) {
+		for i := range st.Volumes {
+			v := &st.Volumes[i]
+			v.Name = safeLabel(v.Name)
+			v.Group = safeLabel(v.Group)
+		}
+		out["get_lvm_status"] = simple(func(context.Context) (any, error) { return result{"volumes": st.Volumes, "collected_at": st.Time}, nil })
+	}
+	if len(st.Vdevs) > 0 && s.installed(snapshot.Zpool) {
+		for i := range st.Vdevs {
+			st.Vdevs[i].Pool = safeLabel(st.Vdevs[i].Pool)
+		}
+		out["get_zfs_health"] = simple(func(context.Context) (any, error) { return result{"vdevs": st.Vdevs, "collected_at": st.Time}, nil })
+	}
 	for name, rows := range st.Readings {
 		path, ok := snapshot.Utility[name]
 		if !ok || len(rows) == 0 || !s.installed(path) {

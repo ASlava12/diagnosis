@@ -17,7 +17,7 @@ const Manifest = "/etc/diagnosis-utilities.sha256"
 const maxExecutable = 256 << 20
 
 func utilities() []string {
-	paths := []string{Smartctl, NVMe, Sensors, IOStat, MPStat, VMStat, NUMAStat, LSCPU, LSBlk, Systemctl, Initctl}
+	paths := []string{LVM, Smartctl, NVMe, Sensors, IOStat, MPStat, VMStat, NUMAStat, LSCPU, LSBlk, Systemctl, Initctl}
 	paths = slices.AppendSeq(paths, maps.Values(Utility))
 	slices.Sort(paths)
 	return slices.Compact(paths)

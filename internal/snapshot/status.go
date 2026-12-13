@@ -18,7 +18,7 @@ const (
 
 var Utility = map[string]string{
 	"get_gpu_nvidia": "/usr/bin/nvidia-smi", "get_gpu_amd": "/usr/bin/rocm-smi",
-	"get_zfs_pools": "/usr/sbin/zpool", "get_clock_sync": "/usr/bin/chronyc",
+	"get_zfs_pools": Zpool, "get_clock_sync": "/usr/bin/chronyc",
 	"get_pci_inventory": "/usr/bin/lspci", "get_network_drivers": "/usr/sbin/ethtool",
 	"get_dmi_memory": "/usr/sbin/dmidecode", "get_ipmi_sensors": "/usr/bin/ipmitool",
 	"get_cpu_power": "/usr/bin/turbostat", "get_md_details": "/usr/sbin/mdadm",
@@ -43,6 +43,8 @@ type Container struct {
 }
 type Reading map[string]float64
 type Status struct {
+	Volumes    []Volume             `json:"volumes,omitempty"`
+	Vdevs      []Vdev               `json:"vdevs,omitempty"`
 	Truncated  bool                 `json:"truncated,omitempty"`
 	Manager    string               `json:"manager,omitempty"`
 	Time       time.Time            `json:"collected_at"`

@@ -71,6 +71,7 @@ func status(upstart []byte) error {
 	}
 	fmt.Fprintf(os.Stderr, "collected %d service records\n", len(s.Units))
 	s.Readings = extras(run)
+	storageStatus(&s, run)
 	return saveStatus(snapshot.StatusFile, s)
 }
 
