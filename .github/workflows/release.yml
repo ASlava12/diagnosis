@@ -51,6 +51,15 @@ jobs:
           (cd dist/release && sha256sum -c SHA256SUMS)
       - name: Test RPM installation, upgrade and removal on Rocky Linux and AlmaLinux
         run: sh deploy/rpm/test-matrix.sh amd64
+      - name: Verify DNF metadata and packages with a disposable signing key
+        run: |
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
+          gpg --batch --passphrase '' --quick-generate-key 'Diagnosis ephemeral test' rsa3072 sign 1d
+          key=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/{print $10;exit}')
+          python3 deploy/rpm/repo.py dist/release dist/rpm-test --key "$key"
+          sh deploy/rpm/test-repo.sh "$PWD/dist/rpm-test"
       - name: Verify key scopes over Streamable HTTP and SSE
         run: |
           docker run --rm --network none --read-only --tmpfs /tmp --tmpfs /run \

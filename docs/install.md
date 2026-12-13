@@ -138,3 +138,29 @@ Run `make release rpm` with Docker to build the complete release. The RPM target
 Use the verified offline installer above from the release directory. RPM preflight runs a test transaction. The actual transaction checks paths in the pre-install script. Dependencies including systemd must already be present. The release manifest covers the original RPM files. Use independently verified originals for offline rollback. Run `sudo /usr/lib/diagnosis/admin --verify` and check the service after installation. Review the [optional SELinux policy](security.md) before enabling it. For removal use `sudo rpm -e agent-diagnostic`.
 
 Run `sh deploy/rpm/test-matrix.sh arm64` or substitute `amd64` on an x86-64 build host. The tests use distribution containers with the host kernel. They cover installation, reinstallation, agent startup, key preservation, symlink rejection and removal. Boot, timers and SELinux enforcement on a native EL host require separate validation.
+
+### Signed DNF repository
+
+After the first RPM release is published, download the repository key on a trusted workstation. Compare its fingerprint with the value below before copying it to the host. DNF imports RPM package keys into the system key database. Only import a key you trust for that purpose.
+
+```sh
+curl -fsSLo diagnosis.asc https://raw.githubusercontent.com/ASlava12/diagnosis/rpm/diagnosis.asc
+test "$(gpg --show-keys --with-colons diagnosis.asc | awk -F: '/^fpr:/{print $10;exit}')" = C31099E27F9A8B04C3356DCB44D7392A92EB31C0 || exit 1
+sudo install -m 0644 diagnosis.asc /etc/pki/rpm-gpg/diagnosis.asc
+```
+
+Create `/etc/yum.repos.d/diagnosis.repo` with these literal values. Leave both signature checks enabled.
+
+```ini
+[diagnosis]
+name=Diagnosis
+baseurl=https://raw.githubusercontent.com/ASlava12/diagnosis/rpm/$releasever/$basearch
+gpgkey=file:///etc/pki/rpm-gpg/diagnosis.asc
+gpgcheck=1
+repo_gpgcheck=1
+enabled=1
+```
+
+Install with `sudo dnf install agent-diagnostic`. The repository file, key and DNF cache are administrator-managed and independent of the agent package. Repository copies carry an additional RPM signature and differ from the original release files used by the offline installer.
+
+To publish from an authenticated release, run `python3 deploy/rpm/repo.py VERIFIED_RELEASE_DIR RPM_CHECKOUT --key FINGERPRINT` after building the packaging image. Use the existing RPM branch as the destination for updates. The script checks package hashes, signs headers with local GPG, verifies each embedded signature and signs repository metadata. Only public material enters the packaging container. Test the staged repository with `sh deploy/rpm/test-repo.sh "$PWD/RPM_CHECKOUT"` before publishing. CI uses a disposable key.
