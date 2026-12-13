@@ -2,11 +2,11 @@ Origin: Diagnosis
 Label: Diagnosis
 Suite: trixie
 Codename: trixie
-Date: Sun, 13 Dec 2026 16:26:45 GMT
+Date: Sun, 13 Dec 2026 20:54:28 GMT
 Architectures: amd64 arm64
 Components: main
 SHA256:
- afa002ec4b4810e33b97b8bd0f82ff91b578da7da1937acdc228fa691aa04a11 530 main/binary-amd64/Packages
- 726d26e238a5e436b6092dcae0a08e95220b5832b7a8843abf884b153ffffb5d 374 main/binary-amd64/Packages.gz
- 212858f18f3fca2584b5090da7d912d52d8ec7c4e7fa8384317157b5f0cb7462 530 main/binary-arm64/Packages
- 9d22f9772630fa27f20d31c6907a8abf13e3745e2a13300e487d1091c0b7f27d 376 main/binary-arm64/Packages.gz
+ 48338bcd5447978b13074463e70499ebbbf3e1386b096f0676b2a28ea5ff73f3 528 main/binary-amd64/Packages
+ fe1134d72dab7b277a058e6dc0402a967c8947e07a96c681a882e8d395b4a268 373 main/binary-amd64/Packages.gz
+ 5d1a27acc6e4a0b903e28b891c17256fe9937df16c3aac949fa23778494d2029 528 main/binary-arm64/Packages
+ 56722c471c1b25c8decd2ad9405d862e52e7a15df984b62f22c259b44b95bd75 374 main/binary-arm64/Packages.gz
