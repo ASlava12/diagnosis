@@ -74,8 +74,8 @@ jobs:
         run: docker run --rm -v "$PWD:/src:ro" -w /src debian:bookworm-slim bash deploy/security/test-vm.sh
       - name: Upgrade the previous package under Ubuntu 12.04 Upstart
         run: |
-          curl -fsSL --retry 3 https://github.com/ASlava12/diagnosis/releases/download/v0.6.0/agent-diagnostic_0.6.0-1%2Bubuntu12.04_amd64.deb -o /tmp/previous.deb
-          echo "6b4e3c3000083f294c1a1278d7b1827d313f7efbcf880d6848b9c6382e6a01e2  /tmp/previous.deb" | sha256sum -c -
+          curl -fsSL --retry 3 https://github.com/ASlava12/diagnosis/releases/download/v0.7.0/agent-diagnostic_0.7.0-1%2Bubuntu12.04_amd64.deb -o /tmp/previous.deb
+          echo "49d6dcce50ea7476f971a71dbd4e78b3511afab17cba7cd3076de360f7800ef1  /tmp/previous.deb" | sha256sum -c -
           DIAG_PREVIOUS_DEB=/tmp/previous.deb bash deploy/deb/test-precise-vm.sh
       - name: Exercise both MCP modes
         run: bash deploy/smoke.sh

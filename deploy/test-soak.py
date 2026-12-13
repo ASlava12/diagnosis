@@ -1,4 +1,5 @@
 """Measure the Linux agent in an isolated container. Durations in seconds."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -15,12 +16,12 @@ def exercise(agent, key):
     headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key,
                "Accept": "application/json, text/event-stream"}
 
-    def rpc(method, **params):
+    def rpc(method, session=headers, **params):
         body = dict(jsonrpc="2.0", id=1, method=method, params=params)
-        req = urllib.request.Request("http://127.0.0.1:8080/mcp", json.dumps(body).encode(), headers)
+        req = urllib.request.Request("http://127.0.0.1:8080/mcp", json.dumps(body).encode(), session)
         with urllib.request.urlopen(req, timeout=10) as response:
             if "Mcp-Session-Id" in response.headers:
-                headers["Mcp-Session-Id"] = response.headers["Mcp-Session-Id"]
+                session["Mcp-Session-Id"] = response.headers["Mcp-Session-Id"]
             raw = response.read().decode()
         if raw.startswith("event:") or raw.startswith("data:"):
             raw = next(line[5:] for line in raw.splitlines() if line.startswith("data:"))
@@ -43,9 +44,30 @@ def exercise(agent, key):
     print(json.dumps(dict(idle_cpu_pct=used, idle_kib=idle)), flush=True)
     rpc("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo=dict(name="soak", version="1"))
     names = {t["name"] for t in rpc("tools/list")["tools"]}
+    required = {"get_health_summary", "list_processes", "diagnose_host", "get_agent_status"}
+    if not required.issubset(names):
+        raise RuntimeError("Missing workload metrics")
+
+    def concurrent_client(index):
+        session = {k: v for k, v in headers.items() if k != "Mcp-Session-Id"}
+        rpc("initialize", session, protocolVersion="2025-06-18", capabilities={},
+            clientInfo=dict(name="parallel", version="1"))
+        try:
+            for _ in range(3):
+                rpc("tools/call", session, name="diagnose_host", arguments={"scenario": "high_cpu",
+                                                                           "detail": "detailed", "limit": 5})
+            return rss()
+        finally:
+            req = urllib.request.Request("http://127.0.0.1:8080/mcp", headers=session, method="DELETE")
+            with urllib.request.urlopen(req, timeout=10):
+                pass
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        parallel_peak = max(pool.map(concurrent_client, range(4)))
+    print(json.dumps(dict(parallel_clients=4, parallel_kib=parallel_peak)), flush=True)
     start = time.monotonic()
     duration = int(os.environ.get("DURATION", "86400"))
-    peak = cycles = 0
+    peak, cycles = parallel_peak, 0
     while True:
         for name in ("get_health_summary", "list_processes", "diagnose_host", "get_agent_status"):
             if name in names:
