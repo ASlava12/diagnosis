@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func newTestService(t *testing.T) (*Service, string) {
@@ -354,4 +355,29 @@ func TestOnlyFixedSources(t *testing.T) {
 	if err != nil || len(sliceAny(mustMap(t, result)["filesystems"])) != 1 {
 		t.Fatal("missing root capacity", err)
 	}
+}
+
+func TestTenThousandProcesses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("large proc fixture")
+	}
+	svc, root := newTestService(t)
+	svc.Limits.MaxProcessScan = 1000000
+	writeFile(t, filepath.Join(root, "etc", "passwd"), "worker:x:42:42::/:/bin/false\n")
+	for i := 1; i <= 10001; i++ {
+		dir := filepath.Join(svc.BaseProc, strconv.Itoa(i))
+		writeFile(t, filepath.Join(dir, "stat"), strconv.Itoa(i)+" (worker) S 0 1 1 0 -1 4194304 10 0 0 0 1 1 0 0 0 0 0 0 0 1 0 0\n")
+		writeFile(t, filepath.Join(dir, "status"), "Uid:\t42\t42\t42\t42\n")
+	}
+	start := time.Now()
+	out, err := svc.ListProcesses(t.Context(), map[string]any{"limit": 5, "sample_ms": 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := out.(map[string]any)
+	rows := m["procs"].([]ProcessInfo)
+	if m["scanned"] != 10000 || m["scan_truncated"] != true || len(rows) != 5 || cap(rows) > 10 || rows[0].User != "worker" {
+		t.Fatal("incorrect scan bounds or user mapping")
+	}
+	t.Log("scan duration", time.Since(start))
 }

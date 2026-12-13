@@ -2,7 +2,10 @@ package diag
 
 import (
 	"context"
+	"io"
+	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,30 +40,27 @@ func (s *Service) ListProcesses(ctx context.Context, rawArgs map[string]any) (an
 	sortBy := getString(args, "sort_by")
 	where := mapAnyValue(args["where"])
 
-	entries, err := s.FS.ReadDir(s.BaseProc)
+	root, rel, err := s.FS.root(s.BaseProc)
 	if err != nil {
 		return nil, err
 	}
+	defer root.Close()
+	maxScan := s.maxProcessScan()
+	pids, truncated, err := processIDs(ctx, root, rel, maxScan)
+	if err != nil {
+		return nil, err
+	}
+	scan := processScan{root: root, rel: rel, users: s.processUsers()}
 	hz := float64(s.clockTicksPerSec())
 	uptimeSeconds := s.uptimeSeconds()
-	maxScan := s.maxProcessScan()
-	procs := make([]ProcessInfo, 0, minInt(len(entries), 1024))
+	procs := make([]ProcessInfo, 0, len(pids))
 	scanned := 0
-	truncated := false
-	for _, name := range entries {
+	for _, pid := range pids {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		pid, err := strconv.Atoi(name)
-		if err != nil || pid <= 0 {
-			continue
-		}
-		if maxScan > 0 && scanned >= maxScan {
-			truncated = true
-			break
-		}
 		scanned++
-		proc := s.readProcess(ctx, pid, hz, uptimeSeconds)
+		proc := scan.readProcess(ctx, pid, hz, uptimeSeconds)
 		if proc.PID == 0 {
 			continue
 		}
@@ -76,14 +76,17 @@ func (s *Service) ListProcesses(ctx context.Context, rawArgs map[string]any) (an
 		if sampleLimit > len(procs) {
 			sampleLimit = len(procs)
 		}
-		s.sampleCPU(ctx, procs[:sampleLimit], sampleMS, hz)
+		scan.sampleCPU(ctx, procs[:sampleLimit], sampleMS, hz)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	sortProcesses(procs, sortBy, getString(args, "order"))
 
 	max := minInt(limit, s.Limits.MaxResultItems)
 	if max > 0 && len(procs) > max {
-		procs = procs[:max]
+		procs = slices.Clone(procs[:max])
 	}
 
 	return map[string]any{
@@ -129,14 +132,66 @@ func minInt(a, b int) int {
 	return b
 }
 
-func (s *Service) readProcess(ctx context.Context, pid int, hz float64, uptimeSeconds float64) ProcessInfo {
+// Keep directory reads bounded even if the host has millions of tasks.
+func processIDs(ctx context.Context, root *os.Root, rel string, limit int) ([]int, bool, error) {
+	dir, err := root.Open(rel)
+	if err != nil {
+		return nil, false, err
+	}
+	defer dir.Close()
+	var ids []int
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		names, err := dir.Readdirnames(128)
+		for _, name := range names {
+			pid, e := strconv.Atoi(name)
+			if e != nil || pid <= 0 {
+				continue
+			}
+			if len(ids) == limit {
+				return ids, true, nil
+			}
+			ids = append(ids, pid)
+		}
+		if err == io.EOF {
+			return ids, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+	}
+}
+
+type processScan struct {
+	root  *os.Root
+	rel   string
+	users map[string]string
+	buf   [8192]byte
+}
+
+func (s *processScan) read(pid int, file string) string {
+	f, err := s.root.Open(filepath.Join(s.rel, strconv.Itoa(pid), file))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	n, err := io.ReadFull(f, s.buf[:])
+	if err != nil && err != io.ErrUnexpectedEOF {
+		return ""
+	}
+	return strings.TrimSpace(string(s.buf[:n]))
+}
+
+func (s *processScan) readProcess(ctx context.Context, pid int, hz float64, uptimeSeconds float64) ProcessInfo {
 	if err := ctx.Err(); err != nil {
 		return ProcessInfo{}
 	}
-	procDir := filepath.Join(s.BaseProc, strconv.Itoa(pid))
+
 	p := ProcessInfo{PID: pid}
 
-	stat := s.readTrim(filepath.Join(procDir, "stat"))
+	stat := s.read(pid, "stat")
 	if stat == "" {
 		return ProcessInfo{}
 	}
@@ -169,15 +224,22 @@ func (s *Service) readProcess(ctx context.Context, pid int, hz float64, uptimeSe
 		p.RSSKB = parseUint(fields[21]) * uint64(pageSizeKB())
 	}
 
-	status := s.readTrim(filepath.Join(procDir, "status"))
+	status := s.read(pid, "status")
 	if status != "" {
-		for _, line := range strings.Split(status, "\n") {
+		for line := range strings.SplitSeq(status, "\n") {
 			key, value, ok := strings.Cut(line, ":")
 			if !ok {
 				continue
 			}
 			value = strings.TrimSpace(value)
 			switch strings.ToLower(strings.TrimSpace(key)) {
+			case "uid":
+				if fields := strings.Fields(value); len(fields) > 0 {
+					p.User = s.users[fields[0]]
+					if p.User == "" {
+						p.User = fields[0]
+					}
+				}
 			case "name":
 				if p.Name == "" {
 					p.Name = value
@@ -196,71 +258,36 @@ func (s *Service) readProcess(ctx context.Context, pid int, hz float64, uptimeSe
 				}
 			}
 		}
-		uid := strings.Fields(parseUidFromStatus(status))
-		if len(uid) > 0 {
-			p.User = s.usernameForUID(uid[0])
-		}
 	}
-
 	if p.StartTime > 0 && hz > 0 && uptimeSeconds > 0 {
 		elapsed := uptimeSeconds - float64(p.StartTime)/hz
 		if elapsed > 0 {
 			p.ETimeSeconds = elapsed
 		}
 	}
-	p.Name = safeLabel(p.Name)
-	p.User = safeLabel(p.User)
+	// Do not retain the full stat, status or passwd buffers in cached rows.
+	p.Name = strings.Clone(safeLabel(p.Name))
+	p.User = strings.Clone(safeLabel(p.User))
+	p.State = strings.Clone(firstRune(p.State))
 	return p
 }
 
-func parseUidFromStatus(status string) string {
-	for _, line := range strings.Split(status, "\n") {
-		key, value, ok := strings.Cut(line, ":")
-		if !ok || !strings.EqualFold(strings.TrimSpace(key), "Uid") {
-			continue
+func (s *Service) processUsers() map[string]string {
+	users := map[string]string{"0": "root"}
+	b, err := s.FS.ReadFileLimited(filepath.Join(s.BaseEtc, "passwd"), 1<<20)
+	if err != nil {
+		return users
+	}
+	for line := range strings.SplitSeq(string(b), "\n") {
+		if len(users) >= 16384 {
+			break
 		}
-		fields := strings.Fields(value)
-		if len(fields) > 0 {
-			return fields[0]
-		}
-	}
-	return ""
-}
-
-func (s *Service) usernameForUID(uid string) string {
-	uid = strings.TrimSpace(uid)
-	if uid == "" {
-		return ""
-	}
-	if uid == "0" {
-		return "root"
-	}
-	if s.FS != nil {
-		data, err := s.FS.ReadFileLimited(filepath.Join(s.BaseEtc, "passwd"), 1<<20)
-		if err == nil {
-			if name := usernameFromPasswd(string(data), uid); name != "" {
-				return name
-			}
+		parts := strings.SplitN(line, ":", 4)
+		if len(parts) == 4 && users[parts[2]] == "" {
+			users[parts[2]] = parts[0]
 		}
 	}
-	return uid
-}
-
-func usernameFromPasswd(data, uid string) string {
-	uid = strings.TrimSpace(uid)
-	if uid == "" {
-		return ""
-	}
-	for _, line := range strings.Split(data, "\n") {
-		parts := strings.Split(line, ":")
-		if len(parts) < 4 {
-			continue
-		}
-		if parts[2] == uid {
-			return parts[0]
-		}
-	}
-	return ""
+	return users
 }
 
 func firstRune(s string) string {
@@ -341,7 +368,7 @@ func (s *Service) uptimeSeconds() float64 {
 	return parseFloat(fields[0])
 }
 
-func (s *Service) sampleCPU(ctx context.Context, procs []ProcessInfo, sampleMS int, hz float64) {
+func (s *processScan) sampleCPU(ctx context.Context, procs []ProcessInfo, sampleMS int, hz float64) {
 	if hz <= 0 {
 		hz = 100
 	}
@@ -360,9 +387,12 @@ func (s *Service) sampleCPU(ctx context.Context, procs []ProcessInfo, sampleMS i
 	case <-timer.C:
 	}
 	for i, p := range procs {
-		stat := s.readTrim(filepath.Join(s.BaseProc, strconv.Itoa(p.PID), "stat"))
+		if ctx.Err() != nil {
+			return
+		}
+		stat := s.read(p.PID, "stat")
 		fields := fieldsAfterComm(stat)
-		if len(fields) <= 12 {
+		if len(fields) <= 19 || parseUint(fields[19]) != p.StartTime {
 			continue
 		}
 		ut := parseUint(fields[11])
@@ -391,7 +421,7 @@ func fieldsAfterComm(stat string) []string {
 
 func (s *Service) maxProcessScan() int {
 	if s != nil && s.Limits.MaxProcessScan > 0 {
-		return s.Limits.MaxProcessScan
+		return min(10000, s.Limits.MaxProcessScan)
 	}
 	return 5000
 }

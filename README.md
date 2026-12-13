@@ -130,7 +130,7 @@ JSON key file example: `examples/keys.example.json`.
 | `DIAG_MAX_REQUEST_BODY_BYTES` | `262144` | Max MCP request body size. |
 | `DIAG_MAX_STEPS` | `20` | Max Code Mode steps. |
 | `DIAG_MAX_ITERATIONS` | `200` | Max Code Mode loop/map iterations. |
-| `DIAG_MAX_PROCESS_SCAN` | `5000` | Max numeric `/proc` entries scanned by `list_processes`. |
+| `DIAG_MAX_PROCESS_SCAN` | `5000` | Max numeric `/proc` entries scanned by `list_processes` (hard cap 10000). |
 | `DIAG_MAX_CPU_SAMPLE` | `200` | Max processes sampled for CPU usage per request. |
 | `DIAG_MAX_RESULT_ITEMS` | `200` | Max returned array/map items. |
 | `DIAG_MAX_JSON_DEPTH` | `10` | Code Mode result and function depth. |
