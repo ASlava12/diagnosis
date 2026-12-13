@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "diagnosis": {
+      "url": "http://127.0.0.1:18443/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:DIAGNOSIS_TOKEN}"
+      }
+    }
+  }
+}

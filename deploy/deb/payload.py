@@ -17,7 +17,9 @@ def payload(target, binaries):
     release = target.removeprefix('ubuntu')
     legacy = target in ('ubuntu12.04', 'ubuntu14.04')
     files = {f'usr/lib/diagnosis/{name}': (data, 0o755) for name, data in binaries.items()}
-    for doc in [Path('README.md'), *Path('docs').glob('*.md')]:
+    examples = [Path('examples/clients', name) for name in (
+        'AGENTS.md', 'check.py', 'claude.json', 'codex.toml', 'cursor.json', 'vscode.json')]
+    for doc in [Path('README.md'), *Path('docs').glob('*.md'), *examples]:
         files['usr/share/doc/agent-diagnostic/'+str(doc)] = (doc.read_bytes(), 0o644)
     if legacy:
         for name in ['sysv','cron','collect']:

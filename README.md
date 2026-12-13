@@ -4,6 +4,7 @@ Read-only Linux metrics for MCP clients. Version 0.10 requires **Linux amd64 or 
 
 - [Install Ubuntu and Debian DEBs, Rocky Linux and AlmaLinux RPMs, Alpine OpenRC or standalone binaries](docs/install.md)
 - [Choose Full or Compact mode, tune history and configure systemd or Docker diagnostics](docs/diagnostics.md)
+- [Connect Codex, Claude Code, Cursor, VS Code or Open WebUI](docs/clients.md)
 - [Download release assets](https://github.com/ASlava12/diagnosis/releases)
 
 **Upgrading external utilities** — The installer records [utility hashes](docs/hardware.md#utility-integrity). Review and refresh them after changing utility packages. A missing or mismatched executable disables the affected tools.
