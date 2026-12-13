@@ -71,12 +71,15 @@ func (s *Service) isolation() result {
 
 // Probe only conventional controller paths. In hybrid layouts, merge by
 // full container ID and prefer the unified controller for duplicate fields.
-func (s *Service) dockerGroups() []result {
+func (s *Service) dockerGroups() groupScan {
+	truncated := false
 	rows := map[string]result{}
 	for _, mount := range []string{"memory/", "cpu/", "cpuacct/", "cpu,cpuacct/", "cpuacct,cpu/", "pids/", "blkio/", "unified/", ""} {
 		for _, driver := range []string{"system.slice", "docker"} {
 			parent := filepath.Join(s.BaseSys, "fs/cgroup", mount, driver)
-			entries, _ := s.FS.ReadDir(parent)
+			entries, more, _ := s.FS.readNames(parent, 2048)
+			truncated = truncated || more
+			scanned := 0
 			for _, name := range entries {
 				id := name
 				if driver == "system.slice" {
@@ -88,14 +91,30 @@ func (s *Service) dockerGroups() []result {
 				if !snapshot.ContainerID.MatchString(id) {
 					continue
 				}
+				if scanned >= 512 {
+					truncated = true
+					break
+				}
+				scanned++
 				row := rows[id]
 				if row == nil {
 					if len(rows) >= 256 {
+						truncated = true
 						continue
 					}
 					row = result{"id": id}
 				}
-				read := func(file string) string { return s.readTrim(filepath.Join(parent, name, file)) }
+				read := func(file string) string {
+					limit := int64(4096)
+					if strings.Contains(file, "io.") {
+						limit = 64 << 10
+					}
+					b, err := s.FS.ReadFileLimited(filepath.Join(parent, name, file), limit+1)
+					if err != nil || int64(len(b)) > limit {
+						return ""
+					}
+					return strings.TrimSpace(string(b))
+				}
 				groupCounters(row, mount, read)
 				if len(row) > 1 {
 					rows[id] = row
@@ -107,7 +126,12 @@ func (s *Service) dockerGroups() []result {
 	for _, id := range slices.Sorted(maps.Keys(rows)) {
 		out = append(out, rows[id])
 	}
-	return out
+	return groupScan{out, truncated}
+}
+
+type groupScan struct {
+	Rows      []result
+	Truncated bool
 }
 
 func groupCounters(row result, mount string, read func(string) string) {

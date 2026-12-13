@@ -119,7 +119,19 @@ func dockerStatus() error {
 		return err
 	}
 	defer dir.Close()
-	entries, err := os.ReadDir(root)
+	folder, err := dir.Open(".")
+	if err != nil {
+		return err
+	}
+	defer folder.Close()
+	entries, err := folder.ReadDir(2049)
+	if err == io.EOF {
+		err = nil
+	}
+	if len(entries) > 2048 {
+		entries = entries[:2048]
+		s.Truncated = true
+	}
 	if err != nil {
 		return err
 	}
@@ -127,6 +139,10 @@ func dockerStatus() error {
 		id := entry.Name()
 		if !entry.IsDir() || !snapshot.ContainerID.MatchString(id) {
 			continue
+		}
+		if len(s.Containers) >= 512 {
+			s.Truncated = true
+			break
 		}
 		f, err := dir.Open(filepath.Join(id, "config.v2.json"))
 		if err != nil {
@@ -136,9 +152,6 @@ func dockerStatus() error {
 		f.Close()
 		if err == nil {
 			s.Containers = append(s.Containers, d)
-		}
-		if len(s.Containers) >= 512 {
-			break
 		}
 	}
 	return saveStatus(snapshot.DockerFile, s)

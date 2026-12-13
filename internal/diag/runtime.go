@@ -70,12 +70,12 @@ func (r *runtimeState) fetch(ctx context.Context, key string, d time.Duration, f
 		return res.Val, res.Err
 	}
 }
-func (s *Service) cachedGroups() []result {
+func (s *Service) cachedGroups() groupScan {
 	if s.runtimeState == nil {
 		return s.dockerGroups()
 	}
 	v, _ := s.runtimeState.fetch(context.Background(), "docker", 3*time.Second, func() (any, error) { return s.dockerGroups(), nil })
-	return v.([]result)
+	return v.(groupScan)
 }
 
 func (s *Service) agentStatus(ctx context.Context) (any, error) {

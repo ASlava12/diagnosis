@@ -11,7 +11,7 @@ import (
 // Interfaces returns /sys/class/net summaries.
 func (s *Service) Interfaces(ctx context.Context) (any, error) {
 	root := filepath.Join(s.BaseSys, "class", "net")
-	names, err := s.FS.ReadDir(root)
+	names, truncated, err := s.FS.readNames(root, 512)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (s *Service) Interfaces(ctx context.Context) (any, error) {
 		}
 		out = append(out, compactMap(item))
 	}
-	return map[string]any{"interfaces": out, "count": len(out)}, nil
+	return map[string]any{"interfaces": out, "truncated": truncated, "count": len(out)}, nil
 }
 
 // NetworkSummary aggregates interface counters.
@@ -64,7 +64,7 @@ func (s *Service) NetworkSummary(ctx context.Context) (any, error) {
 			}
 		}
 	}
-	return map[string]any{"rx_bytes": rx, "tx_bytes": tx, "interfaces": m["count"]}, nil
+	return map[string]any{"rx_bytes": rx, "tx_bytes": tx, "interfaces": m["count"], "truncated": m["truncated"]}, nil
 }
 
 func (s *Service) readStats(path string) (uint64, bool) {

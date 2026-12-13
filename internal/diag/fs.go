@@ -85,3 +85,25 @@ func (s *SafeFS) Glob(pattern string) ([]string, error) {
 	}
 	return paths, err
 }
+
+// readNames caps allocations before converting directory entries to records.
+func (s *SafeFS) readNames(path string, limit int) ([]string, bool, error) {
+	r, rel, err := s.root(path)
+	if err != nil {
+		return nil, false, err
+	}
+	defer r.Close()
+	dir, err := r.Open(rel)
+	if err != nil {
+		return nil, false, err
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(limit + 1)
+	if err != nil && err != io.EOF {
+		return nil, false, err
+	}
+	truncated := len(names) > limit
+	names = names[:min(len(names), limit)]
+	sort.Strings(names)
+	return names, truncated, nil
+}

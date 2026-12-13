@@ -43,6 +43,7 @@ type Container struct {
 }
 type Reading map[string]float64
 type Status struct {
+	Truncated  bool                 `json:"truncated,omitempty"`
 	Manager    string               `json:"manager,omitempty"`
 	Time       time.Time            `json:"collected_at"`
 	Units      []Unit               `json:"units,omitempty"`

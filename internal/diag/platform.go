@@ -76,12 +76,14 @@ func (s *Service) platformTools() map[string]handler {
 	}
 	if len(containers.Containers) > 0 {
 		out["list_containers"] = simple(func(ctx context.Context) (any, error) {
-			return result{"containers": containers.Containers, "collected_at": containers.Time}, nil
+			return result{"containers": containers.Containers, "truncated": containers.Truncated, "collected_at": containers.Time}, nil
 		})
 	}
 	if s.FS != nil {
-		if rows := s.cachedGroups(); len(rows) > 0 {
-			out["get_container_resources"] = simple(func(context.Context) (any, error) { return result{"containers": rows}, nil })
+		if rows := s.cachedGroups(); len(rows.Rows) > 0 {
+			out["get_container_resources"] = simple(func(context.Context) (any, error) {
+				return result{"containers": rows.Rows, "truncated": rows.Truncated}, nil
+			})
 		}
 	}
 	return out

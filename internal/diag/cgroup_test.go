@@ -2,6 +2,7 @@ package diag
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestDockerControllers(t *testing.T) {
 			put("memory", "memory.usage_in_bytes", "4096")
 			put("memory", "memory.oom_control", "oom_kill 4")
 			put("blkio", "blkio.throttle.io_service_bytes", "8:0 Read 3\n8:1 Read 5\n8:1 Write 7\nTotal 15")
-			rows := s.dockerGroups()
+			rows := s.dockerGroups().Rows
 			if len(rows) != 1 {
 				t.Fatal(rows)
 			}
@@ -38,7 +39,7 @@ func TestDockerControllers(t *testing.T) {
 			put("unified", "io.stat", "8:0 rbytes=6 wbytes=9\n8:1 rbytes=7 wbytes=2")
 			put("unified", "pids.current", "8")
 			put("unified", "cpu.stat", "usage_usec 78")
-			rows = s.dockerGroups()
+			rows = s.dockerGroups().Rows
 			if len(rows) != 1 || rows[0]["pids.current"] != "8" || rows[0]["memory.current"] != "4096" || rows[0]["usage_usec"] != uint64(78) || rows[0]["rbytes"] != uint64(13) {
 				t.Fatal(rows)
 			}
@@ -58,5 +59,16 @@ func TestCapabilities(t *testing.T) {
 	m := v.(result)
 	if m["cgroup"] != "hybrid" || m["Seccomp"] != "2" || m["apparmor"] != "diagnosis_agent (enforce)" {
 		t.Fatal(m)
+	}
+}
+
+func TestBoundedContainerScan(t *testing.T) {
+	s, _ := newTestService(t)
+	for i := range 257 {
+		writeFile(t, filepath.Join(s.BaseSys, "fs/cgroup/docker", fmt.Sprintf("%064x", i), "memory.current"), "3")
+	}
+	scan := s.dockerGroups()
+	if !scan.Truncated || len(scan.Rows) != 256 {
+		t.Fatal("expected scan cap")
 	}
 }
