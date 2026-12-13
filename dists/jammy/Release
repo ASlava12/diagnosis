@@ -1,0 +1,12 @@
+Origin: Diagnosis
+Label: Diagnosis
+Suite: jammy
+Codename: jammy
+Date: Sun, 13 Dec 2026 11:30:41 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ b6ab324f3827d4cf47d247ce64f40e19e40a2d451555527c5560ab9d40c28037 537 main/binary-amd64/Packages
+ 91adf45a6cf115d0f0700b799c3b4ad29722d8dc3672226419175f0c1cff2587 378 main/binary-amd64/Packages.gz
+ 9ff2f1159c88ca60b0a1dd9775e35506d18f72341388696f3b97e0a46812fea7 536 main/binary-arm64/Packages
+ 28790ae168c164127562cadef8f6d1e82881279647cd3bc6d6a6fd76145bdfa3 381 main/binary-arm64/Packages.gz

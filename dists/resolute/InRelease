@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: resolute
+Codename: resolute
+Date: Sun, 13 Dec 2026 11:30:41 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ a0d92bfb573616c1040079da3a7575711259d1ba94b2ef4d68154b29b9ed70ea 537 main/binary-amd64/Packages
+ 0e32872dc6ad0d597209ea9fb79155a1577153834148785649db5763987c400e 380 main/binary-amd64/Packages.gz
+ 804e16aad0c64098186b9bed60ec613065f44ede3a121d051e886a6ec293e55b 536 main/binary-arm64/Packages
+ 2c76922b80c6ed197454cb445d3b339ba0b16ab2a3223d9e1f7b717cdf98a317 381 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsegeEbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHA2msL+QHw0Ec5bR1nKaDa1QON
+/CYu657uM1h9pFg9x+7ZGiksuYASKUetL1b31q+E3FKvggVK3SBGF/xLNMYyWOCT
+MRrZUvKVTSf/OwgSPZtF4FGvDixiyBWFgzv08qTBscnSFHeI+D6N/2SvlzhInZPk
+A8l1r/8f1bbgqVjdWKa2l672yhbMzHp7jSU3sSEgDgsjXSVu2QIjwXvkWVq1sMil
+PsG3RJimoS8WFzFmdz4J5vzH311MccdtLPG1jYlaHt/ia5dq5CNO4uMAbUXskuXl
+IYUC3CLNPrLwnPRkPtfu013mZzu2/f2T8ZY/5mquCI/OStHOvFjT8951eLugGx7N
+jJ9pIBd6Dnz+gONVn2UIQnvo2xnt9jDbahyG/vLxXh5zSCoJSA5IC1wh9XMYGqyA
++oqtFRq+cvlK6DklY4F+cS1zMc/s/qxDOv3u8ZBZSJaQSg93exR9qwOQM6GYFeYH
+NsM0APpQzI+kEPYHXUS7Wkbnoe/ahdf8UcXhMQDjuP1yew==
+=L4CY
+-----END PGP SIGNATURE-----

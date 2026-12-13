@@ -1,0 +1,12 @@
+Origin: Diagnosis
+Label: Diagnosis
+Suite: resolute
+Codename: resolute
+Date: Sun, 13 Dec 2026 11:30:41 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ a0d92bfb573616c1040079da3a7575711259d1ba94b2ef4d68154b29b9ed70ea 537 main/binary-amd64/Packages
+ 0e32872dc6ad0d597209ea9fb79155a1577153834148785649db5763987c400e 380 main/binary-amd64/Packages.gz
+ 804e16aad0c64098186b9bed60ec613065f44ede3a121d051e886a6ec293e55b 536 main/binary-arm64/Packages
+ 2c76922b80c6ed197454cb445d3b339ba0b16ab2a3223d9e1f7b717cdf98a317 381 main/binary-arm64/Packages.gz

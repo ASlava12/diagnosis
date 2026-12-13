@@ -1,0 +1,27 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: precise
+Codename: precise
+Date: Sun, 13 Dec 2026 11:30:41 GMT
+Architectures: amd64
+Components: main
+SHA256:
+ 32630b5b16d80ab9d5e2f0ca607c84baede2c9145094c72aee9cb1aaed96bf91 537 main/binary-amd64/Packages
+ 9946afb87638ddbf1cefc9c1eadb973ab9bf9f2253aa31981b3fbeedce24bcbf 380 main/binary-amd64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsegeEbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHA0eIMAIJh//liYdvRitzIkQ8U
+A248N7G0AHhqIdGIDFMx0GnDql6HAxTprUj+bUdasoFN3oACCtMUYQJjmPA4FSmr
+wBxQL7NSYSKOZLr71496jehRdtOUNCQzPkSV/9Cq7uu36AAJWFYr0Gfv4Oc2G8GD
+2MEMkH511dg+sp/j2ARmny8vZwXA/MLrsrzfPodD5MDK2M5EIhp8iLI72aL0cZ0r
+q71kyKtEig4UmGGeZOoIvyDrklTzzyaTca+afQGgwmt4oSoCuGNcDz7HtUuoHBGI
+gsHpCPS/RlCovKO5LAcVUXInbFm0ghU/tSzp4cK9PL36aOlQe+7KyljcjaUzQfDB
+4AzHgVzWLSdtOTq9fTqj3wCXRkeSIqs+mHDbNiyttyPuOI5RnnL6m5THEb5rl2DF
+JbJXOv2WHC/2R1BM2iqCkW8DBxHniMjm/73AP/R10CBbgWCsBxU0mv+Di4r7TY4W
+uRX6QS5UWg2/HmIUQSLjLf7VW6iIQbiqiL0zSaWPPa9fYQ==
+=mOwY
+-----END PGP SIGNATURE-----
