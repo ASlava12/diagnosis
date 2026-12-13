@@ -1,0 +1,6 @@
+/usr/lib/diagnosis/agent-diagnostic -- gen_context(system_u:object_r:diagnosis_agent_exec_t,s0)
+/usr/lib/diagnosis/diagnosis-smart -- gen_context(system_u:object_r:diagnosis_collector_exec_t,s0)
+/run/diagnosis(/.*)? gen_context(system_u:object_r:diagnosis_smart_runtime_t,s0)
+/run/diagnosis-status(/.*)? gen_context(system_u:object_r:diagnosis_status_runtime_t,s0)
+/run/diagnosis-docker(/.*)? gen_context(system_u:object_r:diagnosis_docker_runtime_t,s0)
+/run/credentials/agent-diagnostic\.service(/.*)? gen_context(system_u:object_r:diagnosis_credential_t,s0)

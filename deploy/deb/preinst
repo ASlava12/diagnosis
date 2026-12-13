@@ -1,0 +1,33 @@
+#!/bin/sh
+@COMMON@
+if [ "$1" = upgrade ] && managed; then exit 0; fi
+absent "$state"
+if present "$conf"; then
+    trusted "$conf"
+    [ -d "$conf" ]
+    for key in client.key keys.txt; do
+        if present "$conf/$key"; then trusted "$conf/$key"; [ -f "$conf/$key" ]; fi
+    done
+fi
+if [ "$1" != upgrade ]; then
+    for path in /usr/lib/diagnosis /usr/local/bin/agent-diagnostic /usr/local/bin/diagnosis-smart /etc/sysusers.d/diagnosis.conf /usr/lib/sysusers.d/diagnosis.conf; do absent "$path"; done
+    for name in diagnosis-status agent-diagnostic; do
+        if getent passwd "$name" >/dev/null; then
+            # Reuse only dedicated, non-root service identities.
+            entry=$(getent passwd "$name")
+            case "$(echo "$entry" | cut -d: -f7)" in */nologin|*/false) ;; *) exit 1 ;; esac
+            [ "$(id -u "$name")" != 0 ] && [ "$(id -g "$name")" != 0 ] || exit 1
+        else
+            if getent group "$name" >/dev/null; then exit 1; fi
+        fi
+    done
+    for path in @PATHS@; do absent "/$path"; done
+    for path in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker /etc/init/agent-diagnostic.conf /etc/init.d/agent-diagnostic /etc/cron.d/diagnosis /etc/rc?.d/[SK]??agent-diagnostic; do absent "$path"; done
+    for unit in agent-diagnostic.service diagnosis-smart.service diagnosis-status.service diagnosis-docker.service diagnosis-smart.timer diagnosis-status.timer diagnosis-docker.timer; do
+        for path in /lib/systemd/system/"$unit" /usr/lib/systemd/system/"$unit" /etc/systemd/system/"$unit" /etc/systemd/system/*.wants/"$unit" /run/systemd/system/"$unit"; do absent "$path"; done
+    done
+fi
+mkdir -m 700 "$state"
+touch "$state/owned"
+if [ "$1" = upgrade ]; then touch "$state/migrated"; fi
+touch "$state/unpacked"

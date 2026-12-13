@@ -12,6 +12,7 @@ const (
 	DockerDir  = "/run/diagnosis-docker"
 	StatusFile = StatusDir + "/status.json"
 	DockerFile = DockerDir + "/status.json"
+	Initctl    = "/sbin/initctl"
 	Systemctl  = "/usr/bin/systemctl"
 )
 
@@ -24,12 +25,13 @@ var Utility = map[string]string{
 }
 
 type Unit struct {
-	Name     string  `json:"name"`
-	State    string  `json:"state"`
-	Restarts uint64  `json:"restarts"`
-	Memory   *uint64 `json:"memory_bytes,omitempty"`
-	CPU      *uint64 `json:"cpu_ns,omitempty"`
-	Tasks    *uint64 `json:"tasks,omitempty"`
+	Runlevels []string `json:"enabled_runlevels,omitempty"`
+	Name      string   `json:"name"`
+	State     string   `json:"state"`
+	Restarts  uint64   `json:"restarts"`
+	Memory    *uint64  `json:"memory_bytes,omitempty"`
+	CPU       *uint64  `json:"cpu_ns,omitempty"`
+	Tasks     *uint64  `json:"tasks,omitempty"`
 }
 type Container struct {
 	ID       string `json:"id"`
@@ -41,6 +43,7 @@ type Container struct {
 }
 type Reading map[string]float64
 type Status struct {
+	Manager    string               `json:"manager,omitempty"`
 	Time       time.Time            `json:"collected_at"`
 	Units      []Unit               `json:"units,omitempty"`
 	Containers []Container          `json:"containers,omitempty"`

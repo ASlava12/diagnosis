@@ -1,44 +1,75 @@
 #!/bin/sh
-set -eu
+@COMMON@
 [ "$1" = configure ] || exit 0
-umask 077
-conf=/etc/agent-diagnostic
-if [ "@RELEASE@" = 12.04 ]; then
-    if ! getent passwd agent-diagnostic >/dev/null; then
-        useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin agent-diagnostic
+managed
+if [ -f "$state/unpacked" ]; then unlink "$state/unpacked"; fi
+account() {
+    if ! getent passwd "$1" >/dev/null; then
+        if getent group "$1" >/dev/null; then
+            echo "Reserved group already exists: $1" >&2
+            exit 1
+        fi
+        useradd -r -U -M -l -d /nonexistent -s /usr/sbin/nologin "$1"
+        getent passwd "$1" >"$state/$1.user"
+        getent group "$1" >"$state/$1.group"
     fi
-    install -d -m 0750 -o root -g agent-diagnostic "$conf"
-else
-    install -d -m 0700 -o root -g root "$conf"
-    if command -v systemd-sysusers >/dev/null; then
-        systemd-sysusers /usr/lib/sysusers.d/diagnosis.conf
-    fi
+}
+account diagnosis-status
+if $legacy; then account agent-diagnostic; fi
+if ! present "$conf"; then
+    mkdir "$conf"
+    touch "$state/config"
+    if $legacy; then chgrp agent-diagnostic "$conf"; chmod 0750 "$conf"; fi
 fi
-if [ ! -e "$conf/keys.txt" ]; then
-    if [ ! -e "$conf/client.key" ]; then
+trusted "$conf"
+for key in client.key keys.txt; do
+    if present "$conf/$key"; then trusted "$conf/$key"; [ -f "$conf/$key" ]; fi
+done
+if ! present "$conf/keys.txt"; then
+    if ! present "$conf/client.key"; then
         token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
-        [ "${#token}" -eq 64 ] || exit 1
+        [ "${#token}" -eq 64 ]
         printf '%s\n' "$token" > "$conf/client.key"
+        record "$conf/client.key" client
     fi
     test -s "$conf/client.key"
     hash=$(tr -d '\n' < "$conf/client.key" | sha256sum | cut -d' ' -f1)
     printf 'sha256:%s\n' "$hash" > "$conf/keys.txt"
-    echo "Diagnosis client credential stored in /etc/agent-diagnostic/client.key (root only)"
+    record "$conf/keys.txt" keys
+    if $legacy; then chgrp agent-diagnostic "$conf/keys.txt"; chmod 0640 "$conf/keys.txt"; fi
 fi
-if [ "@RELEASE@" = 12.04 ]; then
-    chown root:agent-diagnostic "$conf/keys.txt"
-    chmod 0640 "$conf/keys.txt"
-    if initctl version 2>/dev/null | grep -q upstart; then
-        if dpkg --compare-versions "$(uname -r | cut -d- -f1)" lt 3.17; then
-            echo "Diagnosis needs seccomp TSYNC. Upgrade the kernel before starting." >&2
-        else
+template() {
+    if present "$2"; then
+        [ -f "$state/$1.sum" ] && sha256sum -c --status "$state/$1.sum" || return 0
+    fi
+    install -m "$3" "$lib/$1" "$2"
+    record "$2" "$1"
+}
+if $legacy; then
+    if [ -d /etc/cron.d ]; then template cron /etc/cron.d/diagnosis 644; fi
+    if upstart || { [ -x /sbin/initctl ] && [ -d /etc/init ] && [ "$(cat /proc/1/comm)" != init ]; }; then
+        template upstart /etc/init/agent-diagnostic.conf 644
+        if upstart; then
             initctl reload-configuration
-            restart agent-diagnostic || start agent-diagnostic
+            if initctl status agent-diagnostic | grep -q start/running; then
+                initctl restart agent-diagnostic
+            else
+                initctl start agent-diagnostic
+            fi
+        fi
+    else
+        template sysv /etc/init.d/agent-diagnostic 755
+        if [ -f "$state/sysv.sum" ]; then
+            update-rc.d agent-diagnostic defaults
+            if [ "$(cat /proc/1/comm)" = init ]; then /etc/init.d/agent-diagnostic restart; fi
         fi
     fi
 elif [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     if [ -z "${2:-}" ]; then
+        for target in multi-user timers; do
+            if ! present "/etc/systemd/system/$target.target.wants"; then touch "$state/$target.wants"; fi
+        done
         systemctl enable --now agent-diagnostic.service
         systemctl enable --now diagnosis-smart.timer diagnosis-status.timer
     else

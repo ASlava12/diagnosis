@@ -28,6 +28,61 @@ if [ "${DIAG_TEST_START:-}" = 1 ]; then
     kill "$pid"
     wait "$pid"
 fi
+for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
+    mkdir "$dir"
+    touch "$dir/.smart-tmp"
+done
+touch /run/diagnosis/smart.json /run/diagnosis-status/status.json /run/diagnosis-docker/status.json
 dpkg -r agent-diagnostic
 test ! -e /usr/lib/diagnosis/agent-diagnostic
+test ! -e /etc/init/agent-diagnostic.conf
+test ! -e /etc/init.d/agent-diagnostic
+test ! -e /etc/cron.d/diagnosis
+test ! -e /etc/agent-diagnostic
+test ! -e /var/lib/diagnosis-installer
+test ! -e /run/diagnosis
+test ! -e /run/diagnosis-status
+test ! -e /run/diagnosis-docker
+if getent passwd agent-diagnostic; then exit 1; fi
+if getent passwd diagnosis-status; then exit 1; fi
+if getent group agent-diagnostic; then exit 1; fi
+if getent group diagnosis-status; then exit 1; fi
+dpkg --purge agent-diagnostic
+
+# Pre-existing credentials, directory metadata, accounts and unrelated
+# runtime files must survive upgrade and removal.
+useradd -r -M -U -s /usr/sbin/nologin diagnosis-status
+before=$(getent passwd diagnosis-status)
+mkdir -m 755 /etc/agent-diagnostic
+echo private-existing-key >/etc/agent-diagnostic/client.key
+chmod 600 /etc/agent-diagnostic/client.key
+dpkg -i /tmp/agent.deb
+test -s /etc/agent-diagnostic/keys.txt
+mkdir /run/diagnosis-status
+touch /run/diagnosis-status/keep
+touch /run/diagnosis-status/status.json
+dpkg -i /tmp/agent.deb
+dpkg --purge agent-diagnostic
+test "$(stat -c %a /etc/agent-diagnostic)" = 755
+test "$(cat /etc/agent-diagnostic/client.key)" = private-existing-key
+test ! -e /etc/agent-diagnostic/keys.txt
+test -f /run/diagnosis-status/keep
+test ! -e /run/diagnosis-status/status.json
+test "$(getent passwd diagnosis-status)" = "$before"
+rmdir /run/diagnosis-status 2>/dev/null && exit 1
+unlink /run/diagnosis-status/keep
+rmdir /run/diagnosis-status
+echo preserved >/etc/agent-diagnostic/keys.txt
+chmod 640 /etc/agent-diagnostic/keys.txt
+before=$(stat -c %u:%g:%a /etc/agent-diagnostic/keys.txt)
+dpkg -i /tmp/agent.deb
+dpkg -r agent-diagnostic
+test "$(stat -c %u:%g:%a /etc/agent-diagnostic/keys.txt)" = "$before"
+test "$(cat /etc/agent-diagnostic/keys.txt)" = preserved
+dpkg --purge agent-diagnostic
+unlink /etc/agent-diagnostic/keys.txt
+ln -s /etc/passwd /etc/agent-diagnostic/keys.txt
+if dpkg -i /tmp/agent.deb; then exit 1; fi
+test -L /etc/agent-diagnostic/keys.txt
+test ! -e /var/lib/diagnosis-installer
 ' < "$1"

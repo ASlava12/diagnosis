@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+umask 077
+case "$1" in
+    status) dir=/run/diagnosis-status; set -- --status ;;
+    smart) dir=/run/diagnosis; set -- ;;
+    *) exit 2 ;;
+esac
+exec 9</var/lib/diagnosis-installer
+flock -w 60 9
+test -f /etc/cron.d/diagnosis
+if mkdir "$dir" 2>/dev/null; then
+    chown diagnosis-status:agent-diagnostic "$dir"
+    chmod 2750 "$dir"
+fi
+[ ! -L "$dir" ] && [ "$(stat -c %U:%G "$dir")" = diagnosis-status:agent-diagnostic ] || exit 1
+if [ "${1:-}" = --status ] && initctl version 2>/dev/null | grep -q upstart; then
+    timeout 10 /sbin/initctl list | start-stop-daemon --start --exec /usr/lib/diagnosis/diagnosis-smart --chuid diagnosis-status -- --upstart
+    exit $?
+fi
+exec start-stop-daemon --start --exec /usr/lib/diagnosis/diagnosis-smart --chuid diagnosis-status -- "$@"

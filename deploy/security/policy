@@ -1,0 +1,92 @@
+#!/bin/sh
+# Administrator-only, for the systemd DEB. Never called by MCP.
+@COMMON@
+managed
+src=/usr/share/diagnosis/security
+service=/etc/systemd/system/diagnosis-apparmor.service
+units="agent-diagnostic diagnosis-status diagnosis-smart diagnosis-docker"
+profile() {
+    case "$1" in
+        agent-diagnostic) echo diagnosis_agent ;;
+        *) echo "diagnosis_${1#diagnosis-}" ;;
+    esac
+}
+remove_policy() {
+    for name in $units; do
+        dir=/etc/systemd/system/$name.service.d
+        discard "$dir/90-diagnosis.conf" "$name-policy"
+        if [ -f "$state/$name-dir" ]; then
+            rmdir "$dir" 2>/dev/null || true
+            unlink "$state/$name-dir"
+        fi
+    done
+    if [ -f "$state/apparmor.sum" ]; then
+        systemctl stop diagnosis-apparmor.service
+        discard "$service" apparmor
+    fi
+    if [ -f "$state/selinux" ]; then
+        semodule -r diagnosis
+        restorecon "$lib/agent-diagnostic" "$lib/diagnosis-smart"
+        unlink "$state/selinux"
+    fi
+    systemctl daemon-reload
+}
+case "${1:-}" in
+    remove) remove_policy; exit 0 ;;
+    apparmor|selinux) ;;
+    *) echo 'Usage: policy apparmor | selinux /path/to/diagnosis.pp | remove' >&2; exit 2 ;;
+esac
+test -d /run/systemd/system
+absent "$state/selinux"
+absent "$service"
+for name in $units; do
+    dir=/etc/systemd/system/$name.service.d
+    if present "$dir"; then trusted "$dir"; fi
+    absent "$dir/90-diagnosis.conf"
+done
+trap remove_policy EXIT
+if [ "$1" = apparmor ]; then
+    apparmor_parser -Q -K "$src/diagnosis.apparmor"
+    cat > "$service" <<UNIT
+[Unit]
+Description=Diagnosis AppArmor profiles
+After=apparmor.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/apparmor_parser -a -K $src/diagnosis.apparmor
+ExecStop=/usr/sbin/apparmor_parser -R -K $src/diagnosis.apparmor
+UNIT
+    chmod 644 "$service"
+    record "$service" apparmor
+    systemctl daemon-reload
+    systemctl start diagnosis-apparmor.service
+else
+    [ "$(basename "$2")" = diagnosis.pp ]
+    command -v restorecon >/dev/null
+    modules=$(semodule -lfull)
+    if printf '%s\n' "$modules" | grep -qw diagnosis; then exit 1; fi
+    semodule -i "$2"
+    touch "$state/selinux"
+    restorecon "$lib/agent-diagnostic" "$lib/diagnosis-smart"
+fi
+for name in $units; do
+    dir=/etc/systemd/system/$name.service.d
+    if ! present "$dir"; then mkdir -m 755 "$dir"; touch "$state/$name-dir"; fi
+    {
+        if [ "$1" = apparmor ]; then
+            echo '[Unit]'
+            echo 'Requires=diagnosis-apparmor.service'
+            echo 'After=diagnosis-apparmor.service'
+            echo '[Service]'
+            echo "AppArmorProfile=$(profile "$name")"
+        else
+            echo '[Service]'
+            echo "SELinuxContext=system_u:system_r:$(profile "$name")_t:s0"
+        fi
+    } > "$dir/90-diagnosis.conf"
+    chmod 644 "$dir/90-diagnosis.conf"
+    record "$dir/90-diagnosis.conf" "$name-policy"
+done
+systemctl daemon-reload
+trap - EXIT

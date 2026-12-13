@@ -54,10 +54,20 @@ func units(data []byte) []snapshot.Unit {
 	return out
 }
 
-func status() error {
+func status(upstart []byte) error {
 	s := snapshot.Status{Time: time.Now().UTC()}
-	if b, code := run(snapshot.Systemctl, "show", "--no-pager", "--property=Id,ActiveState,NRestarts,MemoryCurrent,CPUUsageNSec,TasksCurrent", "*.service"); code == 0 {
+	if upstart != nil {
+		s.Manager = "upstart"
+		s.Units = upstartUnits(upstart)
+	} else if b, code := run(snapshot.Systemctl, "show", "--no-pager", "--property=Id,ActiveState,NRestarts,MemoryCurrent,CPUUsageNSec,TasksCurrent", "*.service"); code == 0 {
+		s.Manager = "systemd"
 		s.Units = units(b)
+	} else if b, code := run(snapshot.Initctl, "list"); code == 0 && len(b) > 0 {
+		s.Manager = "upstart"
+		s.Units = upstartUnits(b)
+	} else if pid, _ := os.ReadFile("/proc/1/comm"); strings.TrimSpace(string(pid)) == "init" {
+		s.Manager = "sysv"
+		s.Units = sysvUnits("/etc")
 	}
 	fmt.Fprintf(os.Stderr, "collected %d service records\n", len(s.Units))
 	s.Readings = extras(run)
@@ -143,4 +153,63 @@ func saveStatus(path string, s snapshot.Status) error {
 		return fmt.Errorf("status snapshot too large")
 	}
 	return atomicWrite(path, data, 0640)
+}
+
+func upstartUnits(data []byte) []snapshot.Unit {
+	var out []snapshot.Unit
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || !snapshot.Label.MatchString(f[0]) {
+			continue
+		}
+		state, _, _ := strings.Cut(f[1], ",")
+		switch state {
+		case "start/running":
+			state = "active"
+		case "stop/waiting":
+			state = "inactive"
+		case "start/starting", "start/pre-start", "start/post-start":
+			state = "activating"
+		case "stop/stopping", "stop/pre-stop", "stop/post-stop":
+			state = "deactivating"
+		default:
+			continue
+		}
+		out = append(out, snapshot.Unit{Name: f[0], State: state})
+		if len(out) == 1024 {
+			break
+		}
+	}
+	return out
+}
+
+// Report configured runlevels only. Executing a service's status action
+// would run arbitrary administrator-provided shell code.
+func sysvUnits(etc string) []snapshot.Unit {
+	entries, _ := os.ReadDir(filepath.Join(etc, "init.d"))
+	var out []snapshot.Unit
+	for _, e := range entries {
+		if e.IsDir() || !snapshot.Label.MatchString(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+			continue
+		}
+		unit := snapshot.Unit{Name: e.Name(), State: "unknown"}
+		for _, level := range []string{"2", "3", "4", "5"} {
+			paths, _ := filepath.Glob(filepath.Join(etc, "rc"+level+".d", "S[0-9][0-9]"+e.Name()))
+			for _, p := range paths {
+				if target, err := os.Readlink(p); err == nil && filepath.Base(target) == e.Name() {
+					unit.Runlevels = append(unit.Runlevels, level)
+					break
+				}
+			}
+		}
+		out = append(out, unit)
+		if len(out) == 1024 {
+			break
+		}
+	}
+	return out
 }

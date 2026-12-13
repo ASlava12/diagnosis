@@ -105,6 +105,12 @@ func TestLiveAgent(t *testing.T) {
 			if slices.Contains(optional, tool.Name) && m["stale"] != false {
 				t.Fatal("stale optional tool")
 			}
+			if tool.Name == "get_capabilities" {
+				if m["Seccomp"] != "2" || m["NoNewPrivs"] != "1" || m["sandbox"] != "tsync" {
+					t.Errorf("unexpected isolation: seccomp=%v nnp=%v sandbox=%v", m["Seccomp"], m["NoNewPrivs"], m["sandbox"])
+				}
+				t.Logf("init=%v cgroup=%v sandbox=%v", m["init"], m["cgroup"], m["sandbox"])
+			}
 			if tool.Name == "list_tools" {
 				names, _ := m["tools"].([]any)
 				if len(names) != len(tools.Tools) {

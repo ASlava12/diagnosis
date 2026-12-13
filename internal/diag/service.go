@@ -13,6 +13,7 @@ import (
 
 // Service wires together fixed diagnostic sources.
 type Service struct {
+	Sandbox                            string
 	Compact                            bool
 	Warning, Critical, PressureWarning float64
 	history                            *ring
@@ -77,6 +78,7 @@ func (s *Service) registry() map[string]handler {
 		"get_sysctl":          s.Sysctl,
 		"get_memory":          simple(s.Memory),
 		"get_load":            simple(s.Load),
+		"get_capabilities":    simple(s.capabilities),
 		"get_uptime":          simple(s.Uptime),
 		"list_disks":          simple(s.ListDisks),
 		"get_disk_usage":      s.DiskUsage,

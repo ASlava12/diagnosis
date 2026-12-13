@@ -4,11 +4,13 @@ Get a matching package and SHA256SUMS from the same [release](https://github.com
 
 | Ubuntu | Architectures | Service manager |
 | --- | --- | --- |
-| 12.04 | amd64 | Upstart, **updated kernel required** |
+| 12.04 | amd64 | Upstart or SysVinit with optional cron |
 | 22.04 | amd64, arm64 | systemd |
 | 26.04 | amd64, arm64 | systemd |
 
-The 12.04 package uses gzip and an Upstart job. The original 3.2 kernel cannot run this agent. [Linux seccomp TSYNC](https://man7.org/linux/man-pages/man2/seccomp.2.html) requires kernel 3.17 or newer with seccomp filtering enabled. Use a maintained kernel. If the required calls are unavailable the daemon exits. Package tests in Ubuntu containers use the host kernel. They verify the package layout, key persistence and removal, not boot on a vintage kernel. The systemd-only timers are not installed on Upstart.
+The 12.04 package sets `DIAG_SANDBOX=legacy` explicitly. Static Go builds apply the same BPF filter through prctl on every thread. Contemporary installations default to TSYNC. Both paths fail closed and probe the execution and write restrictions before listening. The legacy kernel needs seccomp filter and no_new_privs support. Test coverage includes Ubuntu 3.2.0-150-generic with Upstart 1.5 in offline QEMU. Run `bash deploy/deb/test-precise-vm.sh` after building the release to reproduce it. This does not establish support for every 3.2 build.
+
+On a legacy host the package uses Upstart when available, otherwise a SysV script. If /etc/cron.d exists, cron runs status every two minutes and hardware sampling every fifteen minutes. Collectors run as diagnosis-status. The cron wrapper uses a fixed initctl listing for Upstart. Legacy collection grants no raw disk access. Ensure any pre-existing credential directory and keys.txt permit the agent-diagnostic account to traverse and read them. The installer preserves existing permissions.
 
 ## Install
 
@@ -23,11 +25,22 @@ curl -fsS http://127.0.0.1:8443/healthz
 
 On Ubuntu 12.04 use `sha256sum` to compare the file with the matching line in SHA256SUMS and check the job with `sudo status agent-diagnostic`. On modern hosts the package enables the agent, status and hardware timers. Docker metadata collection is opt-in. Set up [disk access](hardware.md) separately with the packaged example in `/usr/share/doc/agent-diagnostic/devices.conf.example`. A package installation uses `/usr/lib/diagnosis`. Avoid mixing manual and package installs. Local units in `/etc/systemd/system` take precedence.
 
-If no key exists, package installation generates a random 256-bit credential in `/etc/agent-diagnostic/client.key` readable only by root. The daemon loads hashes from `/etc/agent-diagnostic/keys.txt`. Transfer the client credential over a trusted channel, store it privately, then remove the plaintext server copy. Never put it in a ticket, log or URL. Existing key files survive upgrades and removal. Revoke obsolete keys explicitly.
+If no key exists, package installation generates a random 256-bit credential in `/etc/agent-diagnostic/client.key` readable only by root. The daemon loads hashes from `/etc/agent-diagnostic/keys.txt`. Transfer the client credential over a trusted channel, store it privately, then remove the plaintext server copy. Never put it in a ticket, log or URL. Pre-existing key files survive upgrades and removal. Revoke obsolete keys explicitly.
 
 ## Standalone
 
-`make release` builds four static executables, five packages and SHA256SUMS in `dist/release`. Choose `agent-diagnostic-linux-amd64` or `agent-diagnostic-linux-arm64` for MCP. The optional `diagnosis-smart-linux-ARCH` binary serves all three collector units. Use `chmod 0755` on downloaded binaries. For manual installation see the [README](../README.md). Running the MCP binary alone requires a key, defaults to loopback port 8080 and does not start collectors.
+`make release` builds four static executables, five packages, install-diagnosis.sh and SHA256SUMS in `dist/release`. Choose `agent-diagnostic-linux-amd64` or `agent-diagnostic-linux-arm64` for MCP. The optional `diagnosis-smart-linux-ARCH` binary serves all three collector units. Use `chmod 0755` on downloaded binaries. For manual installation see the [README](../README.md). Running the MCP binary alone requires a key, defaults to loopback port 8080 and does not start collectors.
+
+For a managed systemd installation, verify the installer and both matching binaries from a single release in a trusted directory. Run `sudo sh ./install-diagnosis.sh` there. It installs under /usr/local and refuses to replace an existing installation. A bare executable creates no service, key or persistent state on its own.
+
+## Removal
+
+- DEB users can run `sudo dpkg -r agent-diagnostic`. Use `sudo dpkg --purge agent-diagnostic` to remove residual dpkg configuration metadata too.
+- Standalone installer users can run `sudo /usr/local/sbin/uninstall-diagnosis`.
+
+Removal stops services and timers, unlinks owned startup entries, removes generated keys, collector snapshots and installed policies, then deletes unchanged service accounts and groups created by the installer. Keep /var/lib/diagnosis-installer intact until removal. Its private records contain checksums and account identities. They contain no raw client token.
+
+Pre-existing files and accounts, edited generated configuration, user-created drop-ins, local client copies and system audit or package logs are retained. Empty installation-owned config directories are removed. A manual copy or upgrade from 0.5 has no original ownership record. Earlier credentials, accounts and runtime data with ambiguous ownership are preserved. Review them separately. An exact filesystem rollback including operating system logs and account database backups requires a pre-install system snapshot.
 
 ## CI and release
 

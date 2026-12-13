@@ -4,15 +4,30 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"runtime"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
 
-// lockDown runs before accepting requests. TSYNC is essential because Go
-// already has multiple OS threads by the time main starts.
+// Install the same filter on every thread before accepting requests.
 func lockDown() error {
+	if err := installFilter(); err != nil {
+		return err
+	}
+	// Invalid pointers keep startup probes harmless even if the filter fails.
+	if _, _, e := unix.RawSyscall(unix.SYS_EXECVE, 0, 0, 0); e != unix.EPERM {
+		return fmt.Errorf("execve probe: %v", e)
+	}
+	if _, _, e := unix.RawSyscall(unix.SYS_OPENAT, 0, 0, unix.O_WRONLY); e != unix.EPERM {
+		return fmt.Errorf("write probe: %v", e)
+	}
+	return nil
+}
+
+func installFilter() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
@@ -74,6 +89,23 @@ func lockDown() error {
 	}
 	filter = append(filter, unix.SockFilter{Code: ret, K: deny})
 	prog := unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}
+	switch os.Getenv("DIAG_SANDBOX") {
+	case "legacy":
+		// Static builds only. The runtime stops the world and synchronizes all
+		// existing threads. Future threads inherit both restrictions.
+		if _, _, e := syscall.AllThreadsSyscall6(unix.SYS_PRCTL, unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0, 0); e != 0 {
+			return e
+		}
+		_, _, e := syscall.AllThreadsSyscall6(unix.SYS_PRCTL, unix.PR_SET_SECCOMP, unix.SECCOMP_MODE_FILTER, uintptr(unsafe.Pointer(&prog)), 0, 0, 0)
+		runtime.KeepAlive(filter)
+		if e != 0 {
+			return e
+		}
+		return nil
+	case "", "tsync":
+	default:
+		return fmt.Errorf("unknown DIAG_SANDBOX")
+	}
 	result, _, errno := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER, unix.SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(&prog)))
 	runtime.KeepAlive(filter)
 	if errno != 0 {

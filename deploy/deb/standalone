@@ -1,0 +1,49 @@
+#!/bin/sh
+# Run from the directory containing both verified binary downloads.
+set -eu
+[ "$(id -u)" = 0 ]
+case "$(uname -m)" in
+    x86_64) arch=amd64 ;;
+    aarch64) arch=arm64 ;;
+    *) exit 2 ;;
+esac
+for name in agent-diagnostic diagnosis-smart; do test -s "$name-linux-$arch"; done
+state=/var/lib/diagnosis-installer
+test -d /etc/systemd/system
+absent_path=/usr/local/sbin/uninstall-diagnosis
+[ ! -e "$absent_path" ] && [ ! -L "$absent_path" ] || exit 1
+(
+    set -- install
+@PREINST@
+)
+umask 077
+cat >"$state/uninstall" <<'REMOVE_DIAGNOSIS'
+#!/bin/sh
+set -eu
+uninstall() {
+    (
+        set -- remove
+@PRERM@
+    )
+    (
+@COMMON@
+@DISCARD@
+    )
+    unlink /var/lib/diagnosis-installer/uninstall
+    (
+        set -- remove
+@POSTRM@
+    )
+}
+uninstall
+REMOVE_DIAGNOSIS
+trap 'sh "$state/uninstall"' EXIT
+(
+@COMMON@
+@COPY@
+)
+(
+    set -- configure
+@POSTINST@
+)
+trap - EXIT

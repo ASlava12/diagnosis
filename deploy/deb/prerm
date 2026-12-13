@@ -1,10 +1,41 @@
 #!/bin/sh
-set -eu
-if [ "$1" = remove ]; then
-    if [ "@RELEASE@" = 12.04 ]; then
-        if command -v initctl >/dev/null; then initctl stop agent-diagnostic || true; fi
-    elif [ -d /run/systemd/system ]; then
-        systemctl disable --now diagnosis-smart.timer diagnosis-status.timer diagnosis-docker.timer agent-diagnostic.service
-        systemctl stop diagnosis-smart.service diagnosis-status.service diagnosis-docker.service
+@COMMON@
+managed || exit 0
+if [ "$1" = upgrade ] && [ -f "$state/sysv.sum" ]; then
+    start-stop-daemon --stop --oknodo --retry TERM/15/KILL/5 --exec "$lib/agent-diagnostic" --user agent-diagnostic
+fi
+[ "$1" = remove ] || exit 0
+if $legacy; then
+    discard /etc/cron.d/diagnosis cron
+    exec 9<"$state"
+    flock -w 120 9
+    if [ -f "$state/upstart.sum" ] && upstart && initctl status agent-diagnostic | grep -q start/running; then
+        initctl stop agent-diagnostic
     fi
+    if [ -f "$state/sysv.sum" ]; then
+        start-stop-daemon --stop --oknodo --retry TERM/15/KILL/5 --exec "$lib/agent-diagnostic" --user agent-diagnostic
+        update-rc.d -f agent-diagnostic remove
+    fi
+    discard /etc/init.d/agent-diagnostic sysv
+    discard /etc/init/agent-diagnostic.conf upstart
+    if upstart; then initctl reload-configuration; fi
+else
+    units="diagnosis-smart.timer diagnosis-status.timer diagnosis-docker.timer agent-diagnostic.service"
+    if [ -d /run/systemd/system ] && [ ! -f "$state/unpacked" ]; then
+        systemctl stop $units diagnosis-smart.service diagnosis-status.service diagnosis-docker.service
+    fi
+    if [ -f "$state/apparmor.sum" ] || [ -f "$state/selinux" ]; then
+        "$lib/policy" remove
+    fi
+    for unit in $units; do
+        for link in /etc/systemd/system/*.wants/"$unit"; do
+            if [ -L "$link" ] && [ "$link" -ef "/lib/systemd/system/$unit" ]; then rm "$link"; fi
+        done
+    done
+    for target in multi-user timers; do
+        if [ -f "$state/$target.wants" ]; then
+            rmdir "/etc/systemd/system/$target.target.wants" 2>/dev/null || true
+            unlink "$state/$target.wants"
+        fi
+    done
 fi

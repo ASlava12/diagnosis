@@ -1,0 +1,3 @@
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+*/2 * * * * root /usr/lib/diagnosis/collect status
+*/15 * * * * root /usr/lib/diagnosis/collect smart

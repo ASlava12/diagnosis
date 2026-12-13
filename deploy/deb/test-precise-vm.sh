@@ -1,0 +1,68 @@
+#!/bin/bash
+# Offline guest with Ubuntu's own kernel and real Upstart as PID 1.
+set -euo pipefail
+tmp=$(mktemp -d)
+container=
+cleanup() {
+    if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi
+    find "$tmp" -depth -delete
+}
+trap cleanup EXIT
+kernel=linux-image-3.2.0-150-generic_3.2.0-150.197_amd64.deb
+curl -fsSL "https://old-releases.ubuntu.com/ubuntu/pool/main/l/linux/$kernel" -o "$tmp/kernel.deb"
+echo "a235c7260e30b1c23cbd7f3de55834fc2e411329c3d80799744f7cd2fc9fea17  $tmp/kernel.deb" | shasum -a 256 -c -
+container=$(docker create --platform linux/amd64 ubuntu:12.04)
+docker export "$container" >"$tmp/root.tar"
+cp dist/release/*ubuntu12.04_amd64.deb "$tmp/agent.deb"
+cat >"$tmp/init" <<'GUEST'
+#!/bin/bash
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mkdir /dev/pts
+mount -t devpts devpts /dev/pts
+ip link set lo up
+uname -a
+exec /sbin/init
+GUEST
+cat >"$tmp/test.conf" <<'UPSTART'
+start on startup
+console output
+script
+exec >/dev/console 2>&1
+trap 'echo o >/proc/sysrq-trigger' EXIT
+set -eu
+initctl version
+dpkg -i /agent.deb
+sleep 5
+/usr/lib/diagnosis/collect status
+grep -q '"manager":"upstart"' /run/diagnosis-status/status.json
+/usr/lib/diagnosis/collect smart
+initctl status agent-diagnostic | grep start/running
+bash -c 'exec 3<>/dev/tcp/127.0.0.1/8443; printf "GET /healthz HTTP/1.0\r\n\r\n" >&3; cat <&3' | grep '200 OK'
+dpkg -r agent-diagnostic
+for p in /etc/agent-diagnostic /etc/init/agent-diagnostic.conf /etc/cron.d/diagnosis /var/lib/diagnosis-installer /run/diagnosis*; do test ! -e "$p"; done
+if getent passwd agent-diagnostic || getent passwd diagnosis-status || initctl status agent-diagnostic; then exit 1; fi
+echo DIAGNOSIS_VM_OK
+end script
+UPSTART
+tar -C "$tmp" -cf - root.tar kernel.deb agent.deb init test.conf |
+docker run --rm -i debian:bookworm-slim sh -ec '
+    mkdir /input /guest
+    cd /input
+    tar xf -
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qemu-system-x86 cpio >/dev/null
+    dpkg-deb -x kernel.deb /kernel
+    cd /guest
+    tar xf /input/root.tar
+    cp sbin/initctl.distrib sbin/initctl
+    mv etc/init etc/init.orig
+    mkdir -p etc/init etc/cron.d
+    cp /input/test.conf etc/init/
+    cp /input/init /input/agent.deb .
+    chmod +x init
+    find . | cpio -o -H newc >/guest.cpio
+    timeout 150 qemu-system-x86_64 -accel tcg -cpu max -m 768 -nic none -nographic -no-reboot -kernel /kernel/boot/vmlinuz* -initrd /guest.cpio -append "console=ttyS0 rdinit=/init panic=-1 quiet"
+' | tee "$tmp/result"
+grep -q DIAGNOSIS_VM_OK "$tmp/result"

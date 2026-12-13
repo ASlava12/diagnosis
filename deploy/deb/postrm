@@ -1,3 +1,45 @@
 #!/bin/sh
-set -eu
-if [ "$1" = remove ] && [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+@COMMON@
+managed || exit 0
+case "$1" in
+    abort-install)
+        [ -f "$state/unpacked" ] || exit 0
+        unlink "$state/unpacked"
+        unlink "$state/owned"
+        rmdir "$state"
+        exit 0 ;;
+    remove|purge) ;;
+    *) exit 0 ;;
+esac
+if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+if [ -L "$conf" ]; then
+    for key in client keys; do if [ -f "$state/$key.sum" ]; then unlink "$state/$key.sum"; fi; done
+else
+    discard "$conf/client.key" client
+    discard "$conf/keys.txt" keys
+fi
+if [ -f "$state/config" ]; then rmdir "$conf" 2>/dev/null || true; rm "$state/config"; fi
+if [ ! -f "$state/migrated" ]; then
+    for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
+        [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+        file=status.json
+        if [ "$dir" = /run/diagnosis ]; then file=smart.json; fi
+        for f in "$dir/$file" "$dir"/.smart-*; do if [ -f "$f" ]; then rm "$f"; fi; done
+        rmdir "$dir" 2>/dev/null || true
+    done
+else
+    rm "$state/migrated"
+fi
+for user in agent-diagnostic diagnosis-status; do
+    if [ -f "$state/$user.user" ]; then
+        if getent passwd "$user" | cmp -s - "$state/$user.user"; then
+            userdel "$user"
+            if getent group "$user" | cmp -s - "$state/$user.group"; then groupdel "$user"; fi
+        fi
+        unlink "$state/$user.user"
+        unlink "$state/$user.group"
+    fi
+done
+if [ -f "$state/unpacked" ]; then unlink "$state/unpacked"; fi
+rm "$state/owned"
+rmdir "$state"

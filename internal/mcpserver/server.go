@@ -103,7 +103,7 @@ func NewServer(opts Options) *mcp.Server {
 
 var descriptions = map[string]string{
 	"list_failed_services":    "Failed systemd services in the last snapshot.",
-	"get_service_status":      "Systemd state and resource counters, optionally filtered by exact unit name.",
+	"get_service_status":      "Service state and available resource counters, optionally filtered by exact unit name.",
 	"get_service_resources":   "Systemd unit memory, tasks and cumulative CPU time where accounting is enabled.",
 	"get_service_restarts":    "Systemd services reporting restarts.",
 	"list_containers":         "Cached Docker state, restart counts, OOM and health from local metadata.",
@@ -145,6 +145,7 @@ var descriptions = map[string]string{
 	"get_sysctl":           "Read selected kernel tuning metrics.",
 	"get_memory":           "Summarize memory and swap usage.",
 	"get_load":             "Show load averages and CPU count.",
+	"get_capabilities":     "Kernel, init, cgroup, process confinement and available metrics.",
 	"get_uptime":           "Show uptime and boot time.",
 	"list_disks":           "List block devices and I/O counters.",
 	"get_disk_smart":       "Read the latest SMART snapshot. Check stale and health before using it. No device I/O.",

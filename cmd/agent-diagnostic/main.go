@@ -26,7 +26,7 @@ import (
 	"github.com/ASlava12/diagnosis/internal/mcpserver"
 )
 
-var version = "0.5.0"
+var version = "0.6.0"
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
@@ -42,6 +42,10 @@ func main() {
 	}
 
 	svc := diag.DefaultService(cfg.MaxOutputBytes)
+	svc.Sandbox = "tsync"
+	if os.Getenv("DIAG_SANDBOX") == "legacy" {
+		svc.Sandbox = "legacy"
+	}
 	svc.ConfigureCodeModeLimits(codemode.Limits{
 		MaxSteps:       cfg.MaxSteps,
 		MaxIterations:  cfg.MaxIterations,

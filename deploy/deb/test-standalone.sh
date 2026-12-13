@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+arch=$1
+tar -C dist/release -cf - install-diagnosis.sh "agent-diagnostic-linux-$arch" "diagnosis-smart-linux-$arch" |
+docker run --rm --platform "linux/$arch" --network none -i ubuntu:22.04 sh -ec '
+tar xf -
+sh install-diagnosis.sh
+test -x /usr/local/bin/agent-diagnostic
+test -f /etc/systemd/system/diagnosis-status.timer
+if sh install-diagnosis.sh; then exit 1; fi
+mkdir -p /etc/systemd/system/timers.target.wants
+ln -s /etc/systemd/system/diagnosis-status.timer /etc/systemd/system/timers.target.wants/
+echo custom > /etc/agent-diagnostic/env
+/usr/local/sbin/uninstall-diagnosis
+test ! -L /etc/systemd/system/timers.target.wants/diagnosis-status.timer
+test ! -e /etc/systemd/system/diagnosis-status.timer
+test ! -e /usr/local/bin/agent-diagnostic
+test ! -e /usr/local/bin/diagnosis-smart
+test ! -e /usr/local/sbin/uninstall-diagnosis
+test ! -e /var/lib/diagnosis-installer
+test ! -e /etc/agent-diagnostic/keys.txt
+test ! -e /etc/agent-diagnostic/client.key
+test "$(cat /etc/agent-diagnostic/env)" = custom
+if getent passwd diagnosis-status; then exit 1; fi
+'

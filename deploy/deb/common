@@ -1,0 +1,29 @@
+set -eu
+umask 077
+state=/var/lib/diagnosis-installer
+conf=/etc/agent-diagnostic
+lib=/usr/lib/diagnosis
+legacy=false
+[ "@RELEASE@" != 12.04 ] || legacy=true
+present() { [ -e "$1" ] || [ -L "$1" ]; }
+absent() { if present "$1"; then echo "Diagnosis refuses to replace $1" >&2; exit 1; fi; }
+trusted() {
+    [ ! -L "$1" ] && [ "$(stat -c %u "$1")" = 0 ] && [ -z "$(find "$1" -maxdepth 0 -perm /022 -print)" ] ||
+        { echo "Unsafe diagnosis path $1" >&2; exit 1; }
+}
+managed() {
+    [ ! -L "$state" ] && [ -d "$state" ] &&
+    [ "$(stat -c %u:%a "$state")" = 0:700 ] && [ -f "$state/owned" ]
+}
+record() { sha256sum "$1" > "$state/$2.sum"; }
+discard() {
+    if [ -f "$state/$2.sum" ]; then
+        if [ -f "$1" ] && [ ! -L "$1" ] && sha256sum -c --status "$state/$2.sum"; then
+            rm -- "$1"
+        elif present "$1"; then
+            echo "Keeping modified $1" >&2
+        fi
+        rm "$state/$2.sum"
+    fi
+}
+upstart() { initctl version 2>/dev/null | grep -q upstart; }

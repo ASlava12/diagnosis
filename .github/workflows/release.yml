@@ -26,6 +26,16 @@ jobs:
           go vet ./...
           go test -race ./...
           CGO_ENABLED=0 go test -count=1 -tags sandboxcheck -run '^TestSandbox$' ./cmd/agent-diagnostic
+          DIAG_SANDBOX=legacy CGO_ENABLED=0 go test -count=1 -tags sandboxcheck -run '^TestSandbox$' ./cmd/agent-diagnostic
+      - name: Compile AppArmor and SELinux policies
+        run: |
+          docker run --rm -v "$PWD/deploy/security:/src:ro" debian:bookworm-slim sh -ec '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends apparmor selinux-policy-dev make
+            cp /src/diagnosis.* /tmp/
+            cd /tmp
+            apparmor_parser -Q -K diagnosis.apparmor
+            make -f /usr/share/selinux/devel/Makefile diagnosis.pp'
       - name: Check reachable vulnerabilities
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
@@ -46,6 +56,7 @@ jobs:
           for release in 12.04 22.04 26.04; do
             DIAG_TEST_START=1 sh deploy/deb/test.sh "$release" amd64
           done
+          sh deploy/deb/test-standalone.sh amd64
       - name: Exercise both MCP modes
         run: bash deploy/smoke.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

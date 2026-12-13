@@ -1,0 +1,73 @@
+#include <tunables/global>
+
+profile diagnosis_agent flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  network inet stream,
+  network inet6 stream,
+  /{usr/lib/diagnosis,usr/local/bin}/agent-diagnostic mr,
+  /run/credentials/agent-diagnostic.service/keys.txt r,
+  /run/diagnosis{,-status,-docker}/ r,
+  /run/diagnosis/smart.json r,
+  /run/diagnosis-{status,docker}/status.json r,
+  /etc/ r,
+  /etc/{os-release,hostname,localtime,timezone} r,
+  /usr/lib/{,os-release} r,
+  /{usr/,}{sbin,bin}/* r,
+  /{usr/,}{sbin,bin}/ r,
+  @{PROC}/ r,
+  @{PROC}/{cpuinfo,meminfo,loadavg,uptime,stat,version,vmstat,diskstats,swaps,partitions,mdstat,filesystems,interrupts,softirqs,buddyinfo} r,
+  @{PROC}/{net,pressure,sys/kernel,sys/vm,sys/fs}/** r,
+  @{PROC}/@{pid}/ r,
+  @{PROC}/@{pid}/{comm,cmdline,stat,statm,status,io,cgroup,mounts,mountinfo,net/**,attr/current,attr/apparmor/current} r,
+  @{PROC}/{sys,sys/kernel,sys/vm,sys/fs,net,pressure}/ r,
+  /sys/ r,
+  /sys/kernel/mm/transparent_hugepage/hpage_pmd_size r,
+  /sys/{class,block,devices,bus,fs,fs/cgroup,fs/selinux,module}/ r,
+  /sys/{class,block,devices,bus,fs/cgroup,fs/selinux,module}/** r,
+  deny /** x,
+}
+
+profile diagnosis_smart flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  /{usr/lib/diagnosis,usr/local/bin}/diagnosis-smart mr,
+  /usr/sbin/{smartctl,nvme} rix,
+  /usr/bin/{sensors,iostat,mpstat,vmstat,numastat,lscpu,lsblk} rix,
+  /etc/{sensors3.conf,sensors.d/**,sysstat/**} r,
+  /usr/share/{smartmontools,hwdata}/** r,
+  @{PROC}/** r,
+  /sys/** r,
+  /dev/{sd[a-z]*,nvme[0-9]*,vd[a-z]*} r,
+  capability sys_admin,
+  capability sys_rawio,
+  /run/diagnosis/ rw,
+  /run/diagnosis/{.smart-*,smart.json} rw,
+}
+
+profile diagnosis_status flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  #include <abstractions/dbus-strict>
+  /{usr/lib/diagnosis,usr/local/bin}/diagnosis-smart mr,
+  /{,usr/}bin/systemctl rix,
+  /usr/bin/{nvidia-smi,rocm-smi,chronyc,lspci,ipmitool} rix,
+  /usr/sbin/{zpool,ethtool,dmidecode,turbostat,mdadm} rix,
+  /run/dbus/system_bus_socket rw,
+  dbus (send) bus=system peer=(name=org.freedesktop.systemd1),
+  dbus (receive) bus=system,
+  network unix,
+  network netlink raw,
+  /usr/share/{hwdata,misc}/** r,
+  @{PROC}/** r,
+  /sys/** r,
+  /run/diagnosis-status/ rw,
+  /run/diagnosis-status/{.smart-*,status.json} rw,
+}
+
+profile diagnosis_docker flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  /{usr/lib/diagnosis,usr/local/bin}/diagnosis-smart mr,
+  /var/lib/docker/containers/ r,
+  /var/lib/docker/containers/*/config.v2.json r,
+  /run/diagnosis-docker/ rw,
+  /run/diagnosis-docker/{.smart-*,status.json} rw,
+  deny /** x,
+}

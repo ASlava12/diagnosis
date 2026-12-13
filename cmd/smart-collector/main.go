@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -151,7 +152,13 @@ func main() {
 	var err error
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "--status":
-		err = status()
+		err = status(nil)
+	case len(os.Args) == 2 && os.Args[1] == "--upstart":
+		var data []byte
+		data, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+		if err == nil {
+			err = status(data)
+		}
 	case len(os.Args) == 2 && os.Args[1] == "--docker":
 		err = dockerStatus()
 	default:

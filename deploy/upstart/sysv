@@ -1,0 +1,20 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          agent-diagnostic
+# Required-Start:    $local_fs $network
+# Required-Stop:     $local_fs $network
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Read-only diagnosis MCP
+### END INIT INFO
+set -eu
+bin=/usr/lib/diagnosis/agent-diagnostic
+export DIAG_SANDBOX=legacy DIAG_ADDR=127.0.0.1:8443
+export DIAGNOSTIC_API_KEYS_FILE=/etc/agent-diagnostic/keys.txt
+case "$1" in
+    start) start-stop-daemon --start --oknodo --background --exec "$bin" --chuid agent-diagnostic ;;
+    stop) start-stop-daemon --stop --oknodo --retry TERM/15/KILL/5 --exec "$bin" --user agent-diagnostic ;;
+    restart|force-reload) "$0" stop; "$0" start ;;
+    status) start-stop-daemon --stop --test --quiet --exec "$bin" --user agent-diagnostic || exit 3 ;;
+    *) exit 2 ;;
+esac

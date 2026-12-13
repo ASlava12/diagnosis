@@ -10,7 +10,7 @@ import tarfile
 dist = Path('dist')
 out = dist / 'release'
 out.mkdir(parents=True, exist_ok=True)
-version = os.environ.get('VERSION', '0.5.0').removeprefix('v')
+version = os.environ.get('VERSION', '0.6.0').removeprefix('v')
 if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
     raise ValueError('expected version x.y.z')
 epoch = int(os.environ.get('SOURCE_DATE_EPOCH', '0'))
@@ -47,12 +47,18 @@ def package(release, arch, binaries):
     for doc in [Path('README.md'), *Path('docs').glob('*.md')]:
         files['usr/share/doc/agent-diagnostic/'+str(doc)] = (doc.read_bytes(), 0o644)
     if legacy:
-        files['etc/init/agent-diagnostic.conf'] = (Path('deploy/upstart/agent-diagnostic.conf').read_bytes(), 0o644)
+        for name in ['sysv','cron','collect']:
+            files['usr/lib/diagnosis/'+name] = (Path('deploy/upstart',name).read_bytes(),0o755)
+        files['usr/lib/diagnosis/upstart'] = (Path('deploy/upstart/agent-diagnostic.conf').read_bytes(), 0o644)
     else:
+        for p in sorted(Path('deploy/security').glob('diagnosis.*')):
+            if p.suffix in ('.apparmor','.te','.fc'):
+                files['usr/share/diagnosis/security/'+p.name] = (p.read_bytes(),0o644)
+        policy = Path('deploy/security/policy').read_text().replace('@COMMON@',Path('deploy/deb/common').read_text()).replace('@RELEASE@',release)
+        files['usr/lib/diagnosis/policy'] = (policy.encode(),0o755)
         for p in Path('deploy/systemd').iterdir():
             if p.suffix in ('.service', '.timer'):
                 files[('usr/' if release=='26.04' else '')+'lib/systemd/system/'+p.name] = (p.read_bytes().replace(b'/usr/local/bin/',b'/usr/lib/diagnosis/'),0o644)
-        files['usr/lib/sysusers.d/diagnosis.conf'] = (Path('deploy/sysusers/diagnosis.conf').read_bytes(),0o644)
         files['usr/share/doc/agent-diagnostic/devices.conf.example'] = (Path('deploy/systemd/devices.conf.example').read_bytes().replace(b'/usr/local/bin/', b'/usr/lib/diagnosis/'),0o644)
     ver = f'{version}-1+ubuntu{release}'
     control = f"""Package: agent-diagnostic
@@ -62,20 +68,47 @@ Section: admin
 Priority: optional
 Maintainer: Diagnosis maintainers <noreply@users.noreply.github.com>
 Installed-Size: {sum(len(b) for b, _ in files.values()) // 1024 + 16}
-Depends: coreutils, passwd
+Depends: coreutils, passwd, diffutils, util-linux
 Description: Read-only diagnostic MCP service for Ubuntu {release}
- Static Go daemon with mandatory Linux seccomp TSYNC (kernel 3.17+).
- Stock Ubuntu 12.04 kernels require an upgrade. No unsafe fallback.
+ Static Go daemon with mandatory Linux seccomp filtering on all threads.
 """
     metadata = {'control': (control.encode(), 0o644)}
-    for script in ('postinst', 'prerm', 'postrm'):
-        data = Path('deploy/deb',script).read_text().replace('@RELEASE@', release)
+    for script in ('preinst','postinst', 'prerm', 'postrm'):
+        data = Path('deploy/deb',script).read_text().replace('@COMMON@',Path('deploy/deb/common').read_text()).replace('@RELEASE@', release).replace('@PATHS@',' '.join(sorted(files)))
         metadata[script] = (data.encode(), 0o755)
-    if legacy:
-        metadata['conffiles'] = (b'/etc/init/agent-diagnostic.conf\n',0o644)
     path = out / f'agent-diagnostic_{ver}_{arch}.deb'
     path.write_bytes(b'!<arch>\n'+member('debian-binary',b'2.0\n')+member('control.tar.gz',archive(metadata))+member('data.tar.gz',archive(files)))
     products.append(path)
+
+def standalone():
+    files = {'usr/local/bin/'+n: None for n in ('agent-diagnostic','diagnosis-smart')}
+    for p in sorted(Path('deploy/systemd').iterdir()):
+        if p.suffix in ('.service','.timer'):
+            files['etc/systemd/system/'+p.name] = p
+    common = Path('deploy/deb/common').read_text().replace('@RELEASE@','systemd')
+    script = Path('deploy/deb/standalone').read_text()
+    copy, discard = [], []
+    files['usr/local/sbin/uninstall-diagnosis'] = 'uninstall'
+    for name,p in files.items():
+        key=Path(name).name
+        if p=='uninstall':
+            copy.append(f'install -m 755 "$state/uninstall" /{name}')
+        elif p is None:
+            copy.append(f'install -m 755 "{key}-linux-$arch" /{name}')
+        else:
+            copy.extend([f"cat >/{name} <<'END_UNIT'",p.read_text().rstrip(),'END_UNIT',f'chmod 644 /{name}'])
+        copy.append(f'record /{name} {key}')
+        discard.append(f'discard /{name} {key}')
+    for hook in ['preinst','postinst','prerm','postrm']:
+        script=script.replace('@'+hook.upper()+'@',Path('deploy/deb',hook).read_text())
+    script=script.replace('@COMMON@',common).replace('@PATHS@',' '.join(files)).replace('@COPY@','\n'.join(copy)).replace('@DISCARD@','\n'.join(discard))
+    script=script.replace('"/lib/systemd/system/$unit"','"/etc/systemd/system/$unit"')
+    path=out/'install-diagnosis.sh'
+    path.write_text(script)
+    path.chmod(0o755)
+    products.append(path)
+
+standalone()
 
 for arch in ('amd64','arm64'):
     binaries = {}

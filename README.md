@@ -1,6 +1,6 @@
 # Agent Diagnostic MCP
 
-Read-only Linux metrics for MCP clients. Version 0.5 requires **Linux amd64 or arm64** with seccomp filter synchronization. Build static binaries with Go 1.27.5. On unsupported platforms or if the sandbox cannot be installed, startup fails before listening.
+Read-only Linux metrics for MCP clients. Version 0.6 requires **Linux amd64 or arm64** with seccomp filtering on all threads. The Ubuntu 12.04 package selects the legacy filter installation method. Build static binaries with Go 1.27.5. On unsupported platforms or if the sandbox cannot be installed, startup fails before listening.
 
 - [Install Ubuntu DEBs or standalone binaries](docs/install.md)
 - [Choose Full or Compact mode, tune history and configure systemd or Docker diagnostics](docs/diagnostics.md)
@@ -19,7 +19,11 @@ Removed arbitrary procfs and sysfs reads and listings, DNS lookups, command line
 
 `get_disk_usage` returns `mount`, `fstype`, `total_bytes`, `available_bytes` and `used_bytes` from statfs. Supported local mounts are `/`, `/var`, `/home`, `/boot`, `/srv`, `/opt` and `/var/lib` on ext2/3/4, XFS, Btrfs, ZFS, overlay, F2FS or bcachefs. Results reflect the service mount namespace. Hidden mounts, missing sensors and inaccessible processes may be absent.
 
-## First installation
+## Managed installation and removal
+
+Use a [DEB or the standalone installer](docs/install.md) for automatic cleanup. Remove the package with `sudo dpkg -r agent-diagnostic` or run `sudo /usr/local/sbin/uninstall-diagnosis` for installations made with `install-diagnosis.sh`. Both paths track generated credentials and service accounts. See [optional confinement policies](docs/security.md) and `get_capabilities` for the running process.
+
+## Manual installation without an ownership record
 
 Build on the workstation. Replace the example SSH target and select the binary matching the host. The following commands create a fresh key and refuse to overwrite existing credentials.
 

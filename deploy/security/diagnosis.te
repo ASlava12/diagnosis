@@ -1,0 +1,75 @@
+policy_module(diagnosis, 0.6.0)
+
+type diagnosis_agent_t;
+type diagnosis_agent_exec_t;
+init_daemon_domain(diagnosis_agent_t, diagnosis_agent_exec_t)
+type diagnosis_collector_exec_t;
+
+# systemd selects the domain according to the collector unit.
+define(`diagnosis_collector',`
+    type diagnosis_$1_t;
+    init_spec_daemon_domain(diagnosis_$1_t, diagnosis_collector_exec_t)
+    type diagnosis_$1_runtime_t;
+    files_runtime_file(diagnosis_$1_runtime_t)
+    files_search_runtime(diagnosis_$1_t)
+    manage_files_pattern(diagnosis_$1_t, diagnosis_$1_runtime_t, diagnosis_$1_runtime_t)
+    read_files_pattern(diagnosis_agent_t, diagnosis_$1_runtime_t, diagnosis_$1_runtime_t)
+    allow diagnosis_$1_t self:process { fork signal sigchld };
+    dev_read_urand(diagnosis_$1_t)
+    kernel_read_system_state(diagnosis_$1_t)
+')
+diagnosis_collector(smart)
+diagnosis_collector(status)
+diagnosis_collector(docker)
+
+allow diagnosis_agent_t self:process { fork signal };
+allow diagnosis_agent_t self:tcp_socket create_stream_socket_perms;
+corenet_tcp_bind_http_port(diagnosis_agent_t)
+corenet_tcp_bind_generic_node(diagnosis_agent_t)
+kernel_read_system_state(diagnosis_agent_t)
+kernel_read_network_state(diagnosis_agent_t)
+kernel_read_sysctl(diagnosis_agent_t)
+domain_read_all_domains_state(diagnosis_agent_t)
+dev_read_sysfs(diagnosis_agent_t)
+dev_read_urand(diagnosis_agent_t)
+fs_read_cgroup_files(diagnosis_agent_t)
+files_read_etc_files(diagnosis_agent_t)
+files_read_usr_files(diagnosis_agent_t)
+files_search_runtime(diagnosis_agent_t)
+init_read_runtime_files(diagnosis_agent_t)
+
+dev_read_sysfs(diagnosis_status_t)
+dev_read_sysfs(diagnosis_smart_t)
+libs_use_ld_so(diagnosis_status_t)
+libs_use_shared_libs(diagnosis_status_t)
+libs_use_ld_so(diagnosis_smart_t)
+libs_use_shared_libs(diagnosis_smart_t)
+corecmd_exec_bin(diagnosis_status_t)
+corecmd_exec_bin(diagnosis_smart_t)
+init_dbus_chat(diagnosis_status_t)
+optional_policy(`
+    dbus_system_bus_client(diagnosis_status_t)
+')
+optional_policy(`
+    gen_require(`
+        type container_var_lib_t;
+    ')
+    read_files_pattern(diagnosis_docker_t, container_var_lib_t, container_var_lib_t)
+    allow diagnosis_docker_t container_var_lib_t:dir list_dir_perms;
+')
+
+type diagnosis_credential_t;
+files_runtime_file(diagnosis_credential_t)
+read_files_pattern(diagnosis_agent_t, diagnosis_credential_t, diagnosis_credential_t)
+allow diagnosis_agent_t self:process getsched;
+kernel_read_net_sysctls(diagnosis_agent_t)
+kernel_read_fs_sysctls(diagnosis_agent_t)
+kernel_read_vm_sysctls(diagnosis_agent_t)
+kernel_read_kernel_sysctls(diagnosis_agent_t)
+
+# Accepted loopback sockets can carry kernel_t in an early-boot guest.
+# No connect, bind, create or descriptor inheritance on that type.
+gen_require(`
+    type kernel_t;
+')
+allow diagnosis_agent_t kernel_t:tcp_socket { read write };
