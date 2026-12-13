@@ -39,13 +39,6 @@ var ttl = map[string]time.Duration{
 	"list_disks": 10 * time.Minute, "get_system_info": time.Hour,
 }
 
-func (s *Service) cached(ctx context.Context, name string, args result, fn handler) (any, error) {
-	d := ttl[name]
-	if d == 0 || len(args) > 0 || s.runtimeState == nil {
-		return fn(ctx, args)
-	}
-	return s.runtimeState.fetch(ctx, name, d, func() (any, error) { return fn(ctx, nil) })
-}
 func (r *runtimeState) fetch(ctx context.Context, key string, d time.Duration, fn func() (any, error)) (any, error) {
 	read := func() (any, bool) {
 		r.mu.Lock()

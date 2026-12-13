@@ -14,6 +14,7 @@ import (
 
 func TestAdvanced(t *testing.T) {
 	s, root := newTestService(t)
+	s.runtimeState = newRuntimeState()
 	for p, v := range map[string]string{
 		"proc/vmstat": "oom_kill 4", "proc/self/stat": "1 (x) R 0", "proc/1/stat": "1 (token=hidden) D 0", "proc/2/stat": "2 (z) Z 0",
 		"proc/sys/net/netfilter/nf_conntrack_count": "99", "proc/sys/net/netfilter/nf_conntrack_max": "100",
@@ -27,7 +28,9 @@ func TestAdvanced(t *testing.T) {
 		t.Fatal(s.advanced(""))
 	}
 	for _, name := range []string{"get_blocked_processes", "get_zombie_processes"} {
-		v, e := s.Call(context.Background(), name, nil)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		v, e := s.Call(ctx, name, nil)
+		cancel()
 		if e != nil || v.(result)["count"] != 1 {
 			t.Fatal(name, v, e)
 		}
@@ -49,6 +52,7 @@ func TestAdvanced(t *testing.T) {
 
 func TestScopeAllModes(t *testing.T) {
 	s, root := newTestService(t)
+	s.runtimeState = newRuntimeState()
 	writeFile(t, filepath.Join(root, "sys/fs/cgroup/docker", strings.Repeat("a", 64), "memory.current"), "3")
 	key := "get_container_resources"
 	if !slices.Contains(s.Tools(), key) {

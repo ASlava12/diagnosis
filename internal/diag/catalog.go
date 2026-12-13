@@ -64,6 +64,13 @@ func (s *Service) dispatch(ctx context.Context, name string, args result) (any, 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if d := ttl[name]; d > 0 && len(args) == 0 && s.runtimeState != nil {
+		return s.runtimeState.fetch(ctx, name, d, func() (any, error) { return s.invoke(ctx, name, nil) })
+	}
+	return s.invoke(ctx, name, args)
+}
+
+func (s *Service) invoke(ctx context.Context, name string, args result) (any, error) {
 	fn := s.registry()[name]
 	if fn == nil {
 		fn = s.advanced(name)[name]
@@ -80,7 +87,7 @@ func (s *Service) dispatch(ctx context.Context, name string, args result) (any, 
 	if fn == nil {
 		return nil, fmt.Errorf("unknown metric %q", name)
 	}
-	return s.cached(ctx, name, args, fn)
+	return fn(ctx, args)
 }
 
 // The DSL reaches the same bounded diagnostics in both presentation modes.

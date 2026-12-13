@@ -32,9 +32,7 @@ func (s *Service) advanced(request string) map[string]handler {
 	for name, state := range map[string]string{"get_blocked_processes": "D", "get_zombie_processes": "Z"} {
 		if (request == "" || request == name) && s.proc("self/stat") != "" {
 			out[name] = simple(func(ctx context.Context) (any, error) {
-				return s.cached(ctx, name, nil, func(ctx context.Context, _ result) (any, error) {
-					return s.ListProcesses(ctx, result{"where": result{"state": state}, "sample_ms": 0})
-				})
+				return s.ListProcesses(ctx, result{"where": result{"state": state}, "sample_ms": 0})
 			})
 		}
 	}
