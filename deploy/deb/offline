@@ -1,0 +1,48 @@
+#!/bin/sh
+# Use a private release directory. Authenticate this script before running it.
+set -eu
+umask 077
+field() {
+    awk -F= -v key="$2" '$1==key {gsub(/"/,"",$2); print $2; exit}' "$1"
+}
+os=
+version=
+if [ -r /etc/os-release ]; then
+    os=$(field /etc/os-release ID)
+    version=$(field /etc/os-release VERSION_ID)
+fi
+if [ -z "$os" ] && [ -r /etc/lsb-release ] && [ "$(field /etc/lsb-release DISTRIB_ID)" = Ubuntu ]; then
+    os=ubuntu
+    version=$(field /etc/lsb-release DISTRIB_RELEASE)
+fi
+case "$os" in
+    debian|ubuntu) arch=$(dpkg --print-architecture) ;;
+    *) echo "Unsupported distribution" >&2; exit 2 ;;
+esac
+case "$os$version-$arch" in
+@PACKAGES@
+    *) echo "Unsupported release or architecture" >&2; exit 2 ;;
+esac
+case "$#:${1:-}" in
+    1:--print-package) echo "$package"; exit 0 ;;
+    1:--install|1:--no-start|1:--preflight|2:--upgrade) ;;
+    *) echo "Use --print-package, --preflight, --no-start, --install or --upgrade PREVIOUS.deb" >&2; exit 2 ;;
+esac
+[ "$(id -u)" = 0 ]
+printf '%s  %s\n' "$digest" "$package" | sha256sum -c -
+tmp=$(mktemp -d)
+trap 'rm -f -- "$tmp/admin"; rmdir "$tmp"' EXIT
+dpkg-deb --fsys-tarfile "$package" | tar -xOf - ./usr/lib/diagnosis/admin >"$tmp/admin"
+test -s "$tmp/admin"
+sh "$tmp/admin" --preflight "$package"
+case "$1" in
+    --preflight) exit 0 ;;
+    --upgrade) sh "$tmp/admin" --upgrade-deb "$package" "$2" ;;
+    *)
+        if dpkg-query -W -f='${Status}' agent-diagnostic 2>/dev/null | grep -q ' installed$'; then
+            echo "Already installed. Use --upgrade PREVIOUS.deb" >&2
+            exit 1
+        fi
+        if [ "$1" = --no-start ]; then export DIAG_NO_START=1; fi
+        dpkg -i "$package" ;;
+esac

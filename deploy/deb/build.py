@@ -45,6 +45,8 @@ def member(name, data):
     assert len(header) == 60
     return header.encode() + data + (b'\n' if len(data) % 2 else b'')
 
+packages = []
+
 def package(target, arch, binaries):
     release = target.removeprefix('ubuntu')
     legacy = target in ('ubuntu12.04', 'ubuntu14.04')
@@ -90,6 +92,8 @@ Description: Read-only diagnostic MCP service for {label}
     path = out / f'agent-diagnostic_{ver}_{arch}.deb'
     path.write_bytes(b'!<arch>\n'+member('debian-binary',b'2.0\n')+member('control.tar.gz',archive(metadata))+member('data.tar.gz',archive(files)))
     products.append(path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    packages.append(f'    {target}-{arch}) package={path.name}; digest={digest} ;;')
 
 admin = Path('deploy/deb/admin').read_text().replace('@COMMON@',Path('deploy/deb/common').read_text().replace('@RELEASE@','admin'))
 admin_path = out/'diagnosis-admin.sh'
@@ -147,6 +151,10 @@ for arch in ('amd64','arm64'):
     for target in SUITES:
         if arch in architectures(target):
             package(target, arch, binaries)
+offline = out/'diagnosis-offline.sh'
+offline.write_text(Path('deploy/deb/offline').read_text().replace('@PACKAGES@', '\n'.join(packages)))
+offline.chmod(0o755)
+products.append(offline)
 inventory = out/'diagnosis.cdx.json'
 write_sbom(inventory, [p for p in products if '-linux-' in p.name], version)
 products.append(inventory)

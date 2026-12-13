@@ -8,14 +8,24 @@ case "$release" in
 esac
 set -- dist/release/agent-diagnostic_*+"${target}_${arch}".deb
 test "$#" = 1
+tar -C dist/release -cf - diagnosis-offline.sh "${1##*/}" |
 docker run -e DIAG_TEST_START --platform "linux/$arch" --network none --rm -i "$image" sh -ec '
-cat >/tmp/agent.deb
+cd "$(mktemp -d)"
+tar xf - 2>/dev/null
+package=$(sh diagnosis-offline.sh --print-package)
+test -f "$package"
+ln "$package" /tmp/agent.deb
+echo extra >>"$package"
+if sh diagnosis-offline.sh --install; then exit 1; fi
+test ! -e /var/lib/diagnosis-installer
+truncate -s -6 "$package"
+sh diagnosis-offline.sh --preflight
 admin=/tmp/diagnosis-admin
 dpkg-deb --fsys-tarfile /tmp/agent.deb | tar -xOf - ./usr/lib/diagnosis/admin > "$admin"
 chmod 700 "$admin"
 "$admin" --preflight /tmp/agent.deb
 test ! -e /var/lib/diagnosis-installer
-dpkg -i /tmp/agent.deb
+sh diagnosis-offline.sh --install
 "$admin" --verify
 test -f /etc/diagnosis-utilities.sha256
 "$admin" --pin-utilities
@@ -126,4 +136,4 @@ ln -s /etc/passwd /etc/agent-diagnostic/keys.txt
 if dpkg -i /tmp/agent.deb; then exit 1; fi
 test -L /etc/agent-diagnostic/keys.txt
 test ! -e /var/lib/diagnosis-installer
-' < "$1"
+'

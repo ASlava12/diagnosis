@@ -19,6 +19,17 @@ On a legacy host the package uses Upstart when available, otherwise a SysV scrip
 
 ## Install
 
+For automatic DEB selection, verify `diagnosis-offline.sh` against the signed manifest first. Run these commands from a trusted private directory. The script reads distribution metadata and dpkg architecture locally. It checks the selected package against an embedded SHA-256 digest before extracting anything. It does not download files or configure repositories.
+
+```sh
+sh ./diagnosis-offline.sh --print-package
+# Copy the requested DEB into this directory.
+sudo sh ./diagnosis-offline.sh --preflight
+sudo sh ./diagnosis-offline.sh --install
+```
+
+Use `--no-start` for a staged installation. Use `--upgrade ./PREVIOUS.deb` with an independently verified previous DEB for rollback. Unsupported systems stop before installation.
+
 Example for Ubuntu 22.04 on x86-64, using a directory containing the matching release download.
 
 ```bash
@@ -34,7 +45,7 @@ If no key exists, package installation generates a random 256-bit credential in 
 
 ## Standalone
 
-`make release` builds four static executables, five packages, install-diagnosis.sh and SHA256SUMS in `dist/release`. Choose `agent-diagnostic-linux-amd64` or `agent-diagnostic-linux-arm64` for MCP. The optional `diagnosis-smart-linux-ARCH` binary serves all three collector units. Use `chmod 0755` on downloaded binaries. For manual installation see the [README](../README.md). Running the MCP binary alone requires a key, defaults to loopback port 8080 and does not start collectors.
+`make release` builds four static executables, 21 DEBs, diagnosis-offline.sh, install-diagnosis.sh, diagnosis-admin.sh, a CycloneDX SBOM and SHA256SUMS in `dist/release`. Choose `agent-diagnostic-linux-amd64` or `agent-diagnostic-linux-arm64` for MCP. The optional `diagnosis-smart-linux-ARCH` binary serves all three collector units. Use `chmod 0755` on downloaded binaries. For manual installation see the [README](../README.md). Running the MCP binary alone requires a key, defaults to loopback port 8080 and does not start collectors.
 
 For a managed systemd installation, verify the installer and both matching binaries from a single release in a trusted directory. Run `sudo sh ./install-diagnosis.sh` there. It installs under /usr/local and refuses to replace an existing installation. A bare executable creates no service, key or persistent state on its own.
 
@@ -74,7 +85,7 @@ sudo sh diagnosis-admin.sh --dry-run
 
 Omit DIAG_NO_START for a regular installation. On a fresh install this flag also skips timer and cron activation. On a legacy host the job can be started manually. Preflight checks package compatibility and path conflicts. It cannot prove the kernel will accept the filter. Verification compares installed runtime files with local SHA-256 records. It excludes optional documentation and administrator credentials. Keep a verified copy of diagnosis-admin.sh outside the installation to run `sudo sh diagnosis-admin.sh --check-removed` after removal. The audit reports potential leftovers, including preserved local files, and never deletes them.
 
-For a DEB upgrade with rollback use `sudo sh diagnosis-admin.sh --upgrade-deb NEW.deb PREVIOUS.deb` with verified packages for the same Ubuntu release and architecture. The previous package must match the installed version. The wrapper reinstalls it if configuration, integrity checking or an active service check fails. Direct apt and dpkg upgrades do not invoke this wrapper.
+For a DEB upgrade with rollback use `sudo sh diagnosis-admin.sh --upgrade-deb NEW.deb PREVIOUS.deb` with verified packages for the same distribution release and architecture. The previous package must match the installed version. The wrapper reinstalls it if configuration, integrity checking or an active service check fails. Direct apt and dpkg upgrades do not invoke this wrapper.
 
 For systemd standalone installations use `sudo sh install-diagnosis.sh --preflight`, then install normally or pass `--no-start`. Later, run the new installer with `--upgrade` beside both new verified binaries. This updates the binaries, guards older uninstallers against unknown arguments, preserves units and keys, and restores the previous binaries if the restart check fails. Never pass options to a 0.6 uninstaller before this upgrade. It removes the service even when given --dry-run. The uninstaller supports `--dry-run` before removal. Service checks monitor process state for four seconds. Check /healthz and run an authenticated query afterwards. Rollback cannot recover from power loss, disk failure or an unavailable previous package.
 
