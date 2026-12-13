@@ -20,15 +20,23 @@ func (s *Service) SystemInfo(ctx context.Context) (any, error) {
 		"kernel":          s.readTrim(filepath.Join(s.BaseProc, "sys", "kernel", "osrelease")),
 		"kernel_version":  s.readTrim(filepath.Join(s.BaseProc, "sys", "kernel", "version")),
 		"hostname":        firstNonEmptyString(s.readTrim(filepath.Join(s.BaseProc, "sys", "kernel", "hostname")), s.readTrim(filepath.Join(s.BaseEtc, "hostname"))),
-		"os_release_raw":  truncateString(s.readTrim(filepath.Join(s.BaseEtc, "os-release")), 4096),
 		"product_name":    s.readTrim(filepath.Join(s.BaseSys, "devices", "virtual", "dmi", "id", "product_name")),
 		"sys_vendor":      s.readTrim(filepath.Join(s.BaseSys, "devices", "virtual", "dmi", "id", "sys_vendor")),
 		"board_name":      s.readTrim(filepath.Join(s.BaseSys, "devices", "virtual", "dmi", "id", "board_name")),
 		"bios_version":    s.readTrim(filepath.Join(s.BaseSys, "devices", "virtual", "dmi", "id", "bios_version")),
-		"boot_id":         s.readTrim(filepath.Join(s.BaseProc, "sys", "kernel", "random", "boot_id")),
 		"selinux_enforce": s.readTrim(filepath.Join(s.BaseSys, "fs", "selinux", "enforce")),
 	}
-	for k, v := range parseOSRelease(stringAny(out["os_release_raw"])) {
+	raw := s.readTrim(filepath.Join(s.BaseEtc, "os-release"))
+	// Many distributions link /etc/os-release outside /etc. Use only
+	// the standard fallback rather than following cross-root symlinks.
+	if raw == "" && s.BaseEtc == "/etc" {
+		raw = s.readTrim("/usr/lib/os-release")
+	}
+	release := parseOSRelease(truncateString(raw, 4096))
+	for k, v := range release {
+		if k != "id" && k != "name" && k != "version_id" && k != "pretty_name" {
+			continue
+		}
 		out["os_"+k] = v
 	}
 	return compactMap(out), nil
@@ -107,20 +115,15 @@ func (s *Service) Filesystems(ctx context.Context) (any, error) {
 			continue
 		}
 		mounts = append(mounts, map[string]any{
-			"device":  fields[0],
-			"mount":   fields[1],
-			"fstype":  fields[2],
-			"options": fields[3],
-			"dump":    optionalField(fields, 4),
-			"fsck":    optionalField(fields, 5),
+			"mount":  fields[1],
+			"fstype": fields[2],
+			"dump":   optionalField(fields, 4),
+			"fsck":   optionalField(fields, 5),
 		})
 	}
 	supported := []map[string]any{}
 	for _, line := range strings.Split(s.readTrim(filepath.Join(s.BaseProc, "filesystems")), "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || line == "nodev   sysfs" {
-			// still include most; the filter above was just example; include all non-empty
-		}
 		if line == "" {
 			continue
 		}
@@ -143,48 +146,6 @@ func (s *Service) Filesystems(ctx context.Context) (any, error) {
 		"filesystems": supported,
 		"fs_count":    len(supported),
 	}, nil
-}
-
-// DNS reads resolver configuration from /etc/resolv.conf and hostname files.
-func (s *Service) DNS(ctx context.Context) (any, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	resolv := s.readTrim(filepath.Join(s.BaseEtc, "resolv.conf"))
-	var nameservers, search, options []string
-	for _, line := range strings.Split(resolv, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		switch strings.ToLower(fields[0]) {
-		case "nameserver":
-			if len(fields) > 1 {
-				nameservers = append(nameservers, fields[1])
-			}
-		case "search", "domain":
-			if len(fields) > 1 {
-				search = append(search, fields[1:]...)
-			}
-		case "options":
-			if len(fields) > 1 {
-				options = append(options, fields[1:]...)
-			}
-		}
-	}
-	out := map[string]any{
-		"hostname":       firstNonEmptyString(s.readTrim(filepath.Join(s.BaseProc, "sys", "kernel", "hostname")), s.readTrim(filepath.Join(s.BaseEtc, "hostname"))),
-		"nameservers":    limitStrings(nameservers, s.Limits.MaxResultItems),
-		"search":         limitStrings(search, s.Limits.MaxResultItems),
-		"options":        limitStrings(options, s.Limits.MaxResultItems),
-		"resolv_present": resolv != "",
-		"resolv_text":    truncateString(resolv, 4096),
-	}
-	return compactMap(out), nil
 }
 
 func parseOSRelease(text string) map[string]string {
@@ -233,12 +194,4 @@ func sortedKeys(m map[string]struct{}, limit int) []string {
 		keys = append(keys[:limit], fmt.Sprintf("...(%d more)", len(keys)-limit))
 	}
 	return keys
-}
-
-func limitStrings(in []string, limit int) []string {
-	if limit <= 0 || len(in) <= limit {
-		return in
-	}
-	out := append([]string{}, in[:limit]...)
-	return append(out, fmt.Sprintf("...(%d more)", len(in)-limit))
 }

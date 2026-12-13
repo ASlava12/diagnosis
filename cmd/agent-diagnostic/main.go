@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,7 +26,7 @@ import (
 	"github.com/ASlava12/diagnosis/internal/mcpserver"
 )
 
-var version = "0.1.0"
+var version = "0.5.0"
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
@@ -42,7 +41,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	svc := diag.DefaultService(cfg.CommandTimeout, cfg.MaxOutputBytes)
+	svc := diag.DefaultService(cfg.MaxOutputBytes)
 	svc.ConfigureCodeModeLimits(codemode.Limits{
 		MaxSteps:       cfg.MaxSteps,
 		MaxIterations:  cfg.MaxIterations,
@@ -58,7 +57,15 @@ func main() {
 		logger.Warn("/proc is not available; Linux diagnostic tools will fail until run on a Linux host", "error", err)
 	}
 
+	watch, stopWatch := context.WithCancel(context.Background())
+	defer stopWatch()
+	svc.Warning, svc.Critical, svc.PressureWarning = float64(cfg.Warning), float64(cfg.Critical), float64(cfg.PressureWarning)
+	svc.Compact = cfg.Mode == "compact"
+	if cfg.History {
+		svc.EnableHistory(watch)
+	}
 	mcpSrv := mcpserver.NewServer(mcpserver.Options{
+		WatchContext:   watch,
 		Name:           "agent-diagnostic",
 		Version:        version,
 		Diag:           svc,
@@ -77,7 +84,7 @@ func main() {
 	rootHandler = requestDeadline(cfg.RequestTimeout, rootHandler)
 	rootHandler = concurrencyLimit(cfg.MaxConcurrentRequests, cfg.MaxConcurrentStreams, rootHandler)
 	rootHandler = hostChecker(cfg.AllowedHosts, rootHandler)
-	mux.Handle("/", loggingMiddleware(logger, rootHandler))
+	mux.Handle("/", rootHandler)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -92,11 +99,15 @@ func main() {
 		tlsCfg, err := buildTLSConfig(cfg)
 		if err != nil {
 			logger.Error("TLS configuration failed", "error", err)
-			return
+			os.Exit(2)
 		}
 		srv.TLSConfig = tlsCfg
 	}
 
+	if err := lockDown(); err != nil {
+		logger.Error("cannot enforce read-only sandbox", "error", err)
+		os.Exit(2)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -120,7 +131,7 @@ func main() {
 		logger.Info("shutdown signal received")
 	case err := <-errCh:
 		logger.Error("server failed", "error", err)
-		stop()
+		os.Exit(1)
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -151,7 +162,7 @@ func protectedHandler(cfg *config.Config, keys *auth.Store, logger *slog.Logger,
 		}
 		inner.Handle(cfg.SSEPath, mcp.NewSSEHandler(func(*http.Request) *mcp.Server { return mcpSrv }, opts))
 	}
-	return keys.Middleware(inner)
+	return keys.Middleware(loggingMiddleware(logger, inner))
 }
 
 func requestDeadline(timeout time.Duration, next http.Handler) http.Handler {
@@ -297,8 +308,6 @@ func (r *statusRecorder) Flush() {
 	}
 }
 
-var _ = json.Marshal
-
 // buildTLSConfig assembles a server TLS configuration. When a client CA file
 // is set, the server requires and verifies client certificates (mTLS).
 func buildTLSConfig(cfg *config.Config) (*tls.Config, error) {
@@ -320,10 +329,6 @@ func buildTLSConfig(cfg *config.Config) (*tls.Config, error) {
 
 func parseTLSVersion(v string) uint16 {
 	switch v {
-	case "1.0":
-		return tls.VersionTLS10
-	case "1.1":
-		return tls.VersionTLS11
 	case "1.3":
 		return tls.VersionTLS13
 	default:

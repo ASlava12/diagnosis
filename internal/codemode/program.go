@@ -80,21 +80,21 @@ func programArgsBytes(args map[string]any) ([]byte, error) {
 
 // Default limits for production.
 func DefaultLimits() Limits {
-	return Limits{MaxSteps: 50, MaxIterations: 2000, MaxResultItems: 1000, MaxDepth: 30}
+	return Limits{MaxSteps: 20, MaxIterations: 200, MaxResultItems: 200, MaxDepth: 10}
 }
 
 func (l Limits) withDefaults() Limits {
 	if l.MaxSteps <= 0 {
-		l.MaxSteps = 50
+		l.MaxSteps = DefaultLimits().MaxSteps
 	}
 	if l.MaxIterations <= 0 {
-		l.MaxIterations = 2000
+		l.MaxIterations = DefaultLimits().MaxIterations
 	}
 	if l.MaxResultItems <= 0 {
-		l.MaxResultItems = 1000
+		l.MaxResultItems = DefaultLimits().MaxResultItems
 	}
 	if l.MaxDepth <= 0 {
-		l.MaxDepth = 30
+		l.MaxDepth = DefaultLimits().MaxDepth
 	}
 	return l
 }
@@ -116,11 +116,7 @@ func Parse(raw []byte) (*Program, error) {
 	if len(p.Steps) == 0 {
 		return nil, errors.New("program has no steps")
 	}
-	if p.Limits.MaxSteps == 0 {
-		p.Limits = DefaultLimits()
-	} else {
-		p.Limits = p.Limits.withDefaults()
-	}
+	p.Limits = p.Limits.withDefaults()
 	if err := validateSteps(p.Steps, p.Limits, 0); err != nil {
 		return nil, err
 	}

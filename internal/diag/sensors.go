@@ -3,11 +3,10 @@ package diag
 import (
 	"context"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
-// Temperatures returns thermal sensors from /sys and optional sensors CLI.
+// Temperatures returns thermal sensors from /sys.
 func (s *Service) Temperatures(ctx context.Context) (any, error) {
 	temps := []map[string]any{}
 	sources := []string{}
@@ -69,16 +68,6 @@ func (s *Service) Temperatures(ctx context.Context) (any, error) {
 		temps = append(temps, compactMap(item))
 	}
 
-	if s.Runner != nil {
-		if text, err := s.Runner.Sensors(ctx); err == nil && strings.TrimSpace(text) != "" {
-			cli := parseLmSensors(text)
-			if len(cli) > 0 {
-				temps = append(temps, cli...)
-				sources = append(sources, "sensors -u")
-			}
-		}
-	}
-
 	return map[string]any{
 		"count":   len(temps),
 		"temps":   temps,
@@ -119,54 +108,6 @@ func compactMap(m map[string]any) map[string]any {
 			continue
 		}
 		out[k] = v
-	}
-	return out
-}
-
-var lmTempInputRE = regexp.MustCompile(`^temp\d+_input$`)
-
-func parseLmSensors(text string) []map[string]any {
-	var out []map[string]any
-	var adapter, chip string
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimRight(line, "\r")
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-		if !strings.HasPrefix(line, " ") && strings.Contains(trimmed, "Adapter: ") {
-			adapter = strings.TrimSpace(strings.TrimPrefix(trimmed, "Adapter:"))
-			continue
-		}
-		if !strings.HasPrefix(line, " ") && (strings.Contains(trimmed, "(") || !strings.Contains(trimmed, ":")) {
-			chip = trimmed
-			continue
-		}
-		key, value, ok := strings.Cut(trimmed, ":")
-		if !ok {
-			continue
-		}
-		key = strings.TrimSpace(key)
-		value = strings.TrimSpace(value)
-		if !lmTempInputRE.MatchString(key) {
-			continue
-		}
-		f, ok2 := parseFloatString(value)
-		if !ok2 || f <= 0 {
-			continue
-		}
-		// `sensors -u` prints hwmon raw values in millidegrees Celsius.
-		celsius := f / 1000
-		if celsius < -100 || celsius > 300 {
-			continue
-		}
-		out = append(out, map[string]any{
-			"name":    key,
-			"celsius": celsius,
-			"source":  "sensors -u",
-			"adapter": adapter,
-			"chip":    chip,
-		})
 	}
 	return out
 }

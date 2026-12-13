@@ -15,7 +15,6 @@ type ProcessInfo struct {
 	Name         string  `json:"name"`
 	State        string  `json:"state"`
 	User         string  `json:"user,omitempty"`
-	Cmdline      string  `json:"cmdline"`
 	PPID         int     `json:"ppid"`
 	Threads      int     `json:"threads"`
 	RSSKB        uint64  `json:"rss_kb"`
@@ -31,7 +30,10 @@ type ProcessInfo struct {
 func (s *Service) ListProcesses(ctx context.Context, rawArgs map[string]any) (any, error) {
 	args := normalizeArgs(rawArgs)
 	limit := getInt(args, "limit", 100)
-	sampleMS := getInt(args, "sample_ms", 250)
+	if limit <= 0 {
+		limit = 100
+	}
+	sampleMS := min(2000, getInt(args, "sample_ms", 250))
 	sortBy := getString(args, "sort_by")
 	where := mapAnyValue(args["where"])
 
@@ -101,7 +103,6 @@ func processToMap(p ProcessInfo) map[string]any {
 		"name":          p.Name,
 		"state":         p.State,
 		"user":          p.User,
-		"cmdline":       p.Cmdline,
 		"ppid":          p.PPID,
 		"threads":       p.Threads,
 		"rss_kb":        p.RSSKB,
@@ -198,15 +199,6 @@ func (s *Service) readProcess(ctx context.Context, pid int, hz float64, uptimeSe
 		uid := strings.Fields(parseUidFromStatus(status))
 		if len(uid) > 0 {
 			p.User = s.usernameForUID(uid[0])
-		}
-	}
-
-	p.Cmdline = strings.ReplaceAll(s.readTrim(filepath.Join(procDir, "cmdline")), "\x00", " ")
-	if p.Cmdline == "" {
-		if p.Name != "" {
-			p.Cmdline = "[" + p.Name + "]"
-		} else {
-			p.Cmdline = "[unknown]"
 		}
 	}
 

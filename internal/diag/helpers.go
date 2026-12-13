@@ -3,11 +3,8 @@ package diag
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -24,34 +21,6 @@ func (s *Service) readTrim(path string) string {
 		return ""
 	}
 	return strings.TrimRight(strings.ToValidUTF8(string(b), "\ufffd"), "\n\x00")
-}
-
-func (s *Service) readFileBounded(path string, limit int64) ([]byte, error) {
-	if limit <= 0 {
-		limit = s.Limits.MaxOutputBytes
-	}
-	f, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if info.IsDir() {
-		return nil, fmt.Errorf("%q is a directory", path)
-	}
-	size := info.Size()
-	if size > limit {
-		size = limit
-	}
-	b := make([]byte, size)
-	n, err := f.Read(b)
-	if err != nil && !errors.Is(err, os.ErrClosed) && n == 0 {
-		return nil, err
-	}
-	return b[:n], nil
 }
 
 func parseUint(s string) uint64 {
@@ -382,13 +351,6 @@ func normalizeArgs(args map[string]any) map[string]any {
 	return args
 }
 
-func truncateBytes(b []byte, limit int64) []byte {
-	if limit <= 0 || int64(len(b)) <= limit {
-		return b
-	}
-	return append(append([]byte(nil), b[:limit]...), []byte("\n...(truncated)")...)
-}
-
 func truncateString(s string, limit int) string {
 	if limit <= 0 || len(s) <= limit {
 		return s
@@ -408,17 +370,4 @@ func ctxSleep(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
-}
-
-var deviceRE = regexp.MustCompile(`^/dev/(nvme\d+n?\d*|sd[a-z]+|hd[a-z]|vd[a-z]+|xvd[a-z]+|ada\d+|mmcblk\d+)$`)
-
-func validateDeviceArg(device string) (string, error) {
-	device = filepath.Clean(strings.TrimSpace(device))
-	if device == "" {
-		return "", errors.New("device is required")
-	}
-	if !deviceRE.MatchString(device) {
-		return "", fmt.Errorf("unexpected device name %q", device)
-	}
-	return device, nil
 }

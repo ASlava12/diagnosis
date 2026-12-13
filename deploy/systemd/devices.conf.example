@@ -1,0 +1,6 @@
+[Service]
+# Use only explicitly approved local block devices.
+DeviceAllow=/dev/nvme0n1 r
+ExecStart=
+ExecStart=/usr/local/bin/diagnosis-smart /dev/nvme0n1
+CapabilityBoundingSet=CAP_SYS_ADMIN

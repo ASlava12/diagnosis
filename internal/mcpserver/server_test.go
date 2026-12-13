@@ -56,14 +56,25 @@ func TestServerExposesReadOnlyToolsAndCodeMode(t *testing.T) {
 	}
 	found := map[string]bool{}
 	for _, tool := range tools.Tools {
+		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || tool.Description == "" {
+			t.Fatal(tool.Name)
+		}
 		found[tool.Name] = true
 	}
-	for _, want := range []string{"list_processes", "get_sysctl", "get_disk_smart", "get_temperatures", "get_system_info", "get_cpu_info", "list_disks", "list_filesystems", "get_dns", "code_mode"} {
+	for _, want := range []string{"list_processes", "get_sysctl", "get_disk_usage", "get_temperatures", "get_system_info", "get_cpu_info", "list_disks", "list_filesystems", "code_mode"} {
 		if !found[want] {
 			t.Fatalf("tool %q not exposed: %v", want, found)
 		}
 	}
 
+	for _, name := range []string{"read_proc", "list_proc", "read_sys", "list_sys", "get_dns", "get_disk_smart", "get_hardware_sensors", "get_disk_io", "get_cpu_usage", "get_numa_stats", "get_vm_activity", "get_disk_geometry", "get_cpu_topology"} {
+		if found[name] {
+			t.Fatal(name)
+		}
+		if _, err := svc.Call(ctx, name, nil); err == nil {
+			t.Fatal(name)
+		}
+	}
 	res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
 		Name: "code_mode",
 		Arguments: map[string]any{

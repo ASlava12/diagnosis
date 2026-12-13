@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh diagnosis hardware snapshot every 15 minutes
+
+[Timer]
+OnActiveSec=15s
+OnUnitActiveSec=15min
+AccuracySec=5s
+Unit=diagnosis-smart.service
+
+[Install]
+WantedBy=timers.target

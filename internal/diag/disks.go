@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // ListDisks enumerates block devices from /proc/partitions and /sys/block.
@@ -103,53 +105,54 @@ func (s *Service) ListDisks(ctx context.Context) (any, error) {
 	return map[string]any{"disks": result, "count": len(result)}, nil
 }
 
-// DiskUsage returns df output for a mount point (or all), parsed.
-func (s *Service) DiskUsage(ctx context.Context, rawArgs map[string]any) (any, error) {
-	if s.Runner == nil {
-		return nil, fmt.Errorf("command runner is not configured")
-	}
-	args := normalizeArgs(rawArgs)
-	mount := getString(args, "mount")
-	cmdArgs := []string{"-P"}
-	if mount != "" {
-		mount = filepath.Clean(mount)
-		if !strings.HasPrefix(mount, "/") || strings.ContainsAny(mount, ";|&$`)\\") {
-			return nil, fmt.Errorf("invalid mount path %q", mount)
+// DiskUsage only stats known local mount points. Never resolve a client path.
+func (s *Service) DiskUsage(ctx context.Context, args map[string]any) (any, error) {
+	requested := getString(args, "mount")
+	mounts := strings.Split(s.readTrim(filepath.Join(s.BaseProc, "mounts")), "\n")
+	rows := []map[string]any{}
+	seen := map[string]bool{}
+	for _, line := range mounts {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		cmdArgs = append(cmdArgs, mount)
-	}
-	out, err := s.Runner.run(ctx, "df", cmdArgs...)
-	if err != nil {
-		return nil, err
-	}
-	return parseDf(string(truncateBytes(out.stdout, s.Limits.MaxOutputBytes))), nil
-}
-
-func parseDf(out string) map[string]any {
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) < 2 {
-		return map[string]any{"filesystems": []any{}}
-	}
-	header := strings.Fields(lines[0])
-	var fsList []map[string]any
-	for _, line := range lines[1:] {
 		fields := strings.Fields(line)
-		if len(fields) < len(header) {
+		if len(fields) < 3 {
 			continue
 		}
-		row := map[string]any{}
-		for i, h := range header {
-			if i < len(fields) {
-				row[normalizeDfHeader(h)] = fields[i]
-			}
+		mount := fields[1]
+		if requested != "" && requested != mount || seen[mount] {
+			continue
 		}
-		fsList = append(fsList, row)
+		switch mount {
+		case "/", "/var", "/home", "/boot", "/srv", "/opt", "/var/lib":
+		default:
+			continue
+		}
+		switch fields[2] {
+		case "ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "overlay", "f2fs", "bcachefs":
+		default:
+			continue
+		}
+		seen[mount] = true
+		var stat unix.Statfs_t
+		if err := unix.Statfs(mount, &stat); err != nil {
+			if requested != "" {
+				return nil, err
+			}
+			continue
+		}
+		block := uint64(stat.Bsize)
+		rows = append(rows, map[string]any{
+			"mount":  mount,
+			"fstype": fields[2],
+			"inodes": uint64(stat.Files), "free_inodes": uint64(stat.Ffree),
+			"total_bytes":     stat.Blocks * block,
+			"available_bytes": stat.Bavail * block,
+			"used_bytes":      (stat.Blocks - stat.Bfree) * block,
+		})
 	}
-	return map[string]any{"filesystems": fsList}
-}
-
-func normalizeDfHeader(h string) string {
-	h = strings.ToLower(strings.ReplaceAll(h, "%", "_pct"))
-	h = strings.ReplaceAll(h, " ", "_")
-	return h
+	if requested != "" && len(rows) == 0 {
+		return nil, fmt.Errorf("mount unavailable or not allowed")
+	}
+	return map[string]any{"filesystems": rows}, nil
 }

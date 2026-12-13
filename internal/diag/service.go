@@ -3,24 +3,26 @@ package diag
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ASlava12/diagnosis/internal/codemode"
+	"github.com/ASlava12/diagnosis/internal/snapshot"
 )
 
-// Service wires together the safe filesystem and the command runner.
+// Service wires together fixed diagnostic sources.
 type Service struct {
-	FS       *SafeFS
-	Runner   *Runner
-	BaseProc string
-	BaseSys  string
-	BaseEtc  string
-	Limits   Limits
+	Compact                            bool
+	Warning, Critical, PressureWarning float64
+	history                            *ring
+	FS                                 *SafeFS
+	SnapshotFile                       string
+	UtilityRoot                        string
+	BaseProc                           string
+	BaseSys                            string
+	BaseEtc                            string
+	Limits                             Limits
 }
 
 // Limits bounds the size and complexity of tool responses.
@@ -35,170 +37,66 @@ type Limits struct {
 }
 
 // DefaultService returns a service bound to local Linux pseudo-filesystems.
-func DefaultService(timeout time.Duration, maxOutput int64) *Service {
+func DefaultService(maxOutput int64) *Service {
 	if maxOutput <= 0 {
 		maxOutput = 2 << 20
 	}
-	roots := []string{"/proc", "/sys", "/etc"}
+	defaults := codemode.DefaultLimits()
+	roots := []string{"/proc", "/sys", "/etc", "/usr/lib", snapshot.Directory, snapshot.StatusDir, snapshot.DockerDir}
 	return &Service{
-		FS:       NewSafeFS(roots...),
-		Runner:   NewDefaultRunner(timeout, maxOutput),
-		BaseProc: "/proc",
-		BaseSys:  "/sys",
-		BaseEtc:  "/etc",
+		FS:           NewSafeFS(roots...),
+		SnapshotFile: snapshot.File,
+		UtilityRoot:  "/",
+		BaseProc:     "/proc",
+		BaseSys:      "/sys",
+		BaseEtc:      "/etc",
 		Limits: Limits{
-			MaxResultItems: 1000,
+			MaxResultItems: defaults.MaxResultItems,
 			MaxOutputBytes: maxOutput,
-			MaxSteps:       50,
-			MaxIterations:  2000,
+			MaxSteps:       defaults.MaxSteps,
+			MaxIterations:  defaults.MaxIterations,
 			MaxProcessScan: 5000,
 			MaxCPUSample:   200,
-			MaxDepth:       30,
+			MaxDepth:       defaults.MaxDepth,
 		},
 	}
 }
 
-// Tools is the list of low-level diagnostic tools exposed through MCP.
-var Tools = []string{
-	"list_processes",
-	"get_sysctl",
-	"read_proc",
-	"list_proc",
-	"read_sys",
-	"list_sys",
-	"get_memory",
-	"get_load",
-	"get_uptime",
-	"list_disks",
-	"get_disk_usage",
-	"get_disk_smart",
-	"get_temperatures",
-	"get_interfaces",
-	"get_network_summary",
-	"get_system_info",
-	"get_cpu_info",
-	"list_filesystems",
-	"get_dns",
-	"code_mode",
+type handler func(context.Context, map[string]any) (any, error)
+
+func simple(fn func(context.Context) (any, error)) handler {
+	return func(ctx context.Context, _ map[string]any) (any, error) { return fn(ctx) }
 }
 
-// Call dispatches a single low-level diagnostic tool call.
-func (s *Service) Call(ctx context.Context, name string, args map[string]any) (any, error) {
-	switch name {
-	case "list_processes":
-		return s.ListProcesses(ctx, args)
-	case "get_sysctl":
-		return s.Sysctl(ctx, args)
-	case "read_proc":
-		return s.ReadFileArg(ctx, s.BaseProc, args)
-	case "list_proc":
-		return s.ListDirArg(ctx, s.BaseProc, args)
-	case "read_sys":
-		return s.ReadFileArg(ctx, s.BaseSys, args)
-	case "list_sys":
-		return s.ListDirArg(ctx, s.BaseSys, args)
-	case "get_memory":
-		return s.Memory(ctx)
-	case "get_load":
-		return s.Load(ctx)
-	case "get_uptime":
-		return s.Uptime(ctx)
-	case "list_disks":
-		return s.ListDisks(ctx)
-	case "get_disk_usage":
-		return s.DiskUsage(ctx, args)
-	case "get_disk_smart":
-		return s.DiskSmart(ctx, args)
-	case "get_temperatures":
-		return s.Temperatures(ctx)
-	case "get_interfaces":
-		return s.Interfaces(ctx)
-	case "get_network_summary":
-		return s.NetworkSummary(ctx)
-	case "get_system_info":
-		return s.SystemInfo(ctx)
-	case "get_cpu_info":
-		return s.CPUInfo(ctx)
-	case "list_filesystems":
-		return s.Filesystems(ctx)
-	case "get_dns":
-		return s.DNS(ctx)
-	case "code_mode":
-		return s.CodeMode(ctx, args)
-	default:
-		return nil, fmt.Errorf("unknown tool %q", name)
+// Both MCP and Code Mode dispatch exclusively through this registry.
+func (s *Service) registry() map[string]handler {
+	tools := map[string]handler{
+		"get_health_summary":  simple(s.health),
+		"get_disk_inodes":     s.inodes,
+		"list_processes":      s.ListProcesses,
+		"get_sysctl":          s.Sysctl,
+		"get_memory":          simple(s.Memory),
+		"get_load":            simple(s.Load),
+		"get_uptime":          simple(s.Uptime),
+		"list_disks":          simple(s.ListDisks),
+		"get_disk_usage":      s.DiskUsage,
+		"get_temperatures":    simple(s.Temperatures),
+		"get_interfaces":      simple(s.Interfaces),
+		"get_network_summary": simple(s.NetworkSummary),
+		"get_system_info":     simple(s.SystemInfo),
+		"get_cpu_info":        simple(s.CPUInfo),
+		"list_filesystems":    simple(s.Filesystems),
+		"code_mode":           s.CodeMode,
+		"list_tools":          s.ListTools,
 	}
+	if s.history != nil {
+		tools["get_metrics_history"] = s.recent
+	}
+	return tools
 }
 
-// ListTools returns available tools and descriptions.
 func (s *Service) ListTools(ctx context.Context, args map[string]any) (any, error) {
-	return map[string]any{
-		"tools":            Tools,
-		"allowed_commands": []string{"smartctl", "nvme", "hddtemp", "sensors", "df"},
-		"read_only":        true,
-	}, nil
-}
-
-func (s *Service) ReadFileArg(ctx context.Context, base string, args map[string]any) (any, error) {
-	p := getString(args, "path")
-	if p == "" {
-		return nil, errors.New("path is required")
-	}
-	path, err := safeJoin(base, p)
-	if err != nil {
-		return nil, err
-	}
-	data, truncated, err := s.FS.ReadFileUnderCapped(base, path, s.Limits.MaxOutputBytes)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{
-		"path":      filepath.Clean(p),
-		"bytes":     len(data),
-		"truncated": truncated,
-		"text":      strings.ToValidUTF8(string(data), "\ufffd"),
-	}, nil
-}
-
-func (s *Service) ListDirArg(ctx context.Context, base string, args map[string]any) (any, error) {
-	p := getString(args, "path")
-	if p == "" {
-		p = "/"
-	}
-	path, err := safeJoin(base, p)
-	if err != nil {
-		return nil, err
-	}
-	names, err := s.FS.ReadDirUnder(base, path)
-	if err != nil {
-		return nil, err
-	}
-	if len(names) > s.Limits.MaxResultItems {
-		names = names[:s.Limits.MaxResultItems]
-	}
-	return map[string]any{"path": filepath.Clean(p), "entries": names}, nil
-}
-
-func safeJoin(base, rel string) (string, error) {
-	base = filepath.Clean(base)
-	rel = filepath.Clean(strings.TrimSpace(rel))
-	if rel == "." {
-		rel = "/"
-	}
-	if filepath.IsAbs(rel) {
-		rel = rel[len(filepath.VolumeName(rel)):]
-		if base == "/" {
-			return filepath.Clean(rel), nil
-		}
-		if !strings.HasPrefix(rel, base) {
-			rel = filepath.Join(base, rel)
-		}
-		return filepath.Clean(rel), nil
-	}
-	if strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("path %q escapes the diagnostic root", rel)
-	}
-	return filepath.Join(base, rel), nil
+	return map[string]any{"tools": s.Tools(), "allowed_commands": []string{}, "read_only": true}, nil
 }
 
 func getString(m map[string]any, k string) string {

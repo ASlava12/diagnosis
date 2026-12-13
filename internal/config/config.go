@@ -15,62 +15,75 @@ import (
 
 // Config contains runtime configuration for the diagnostic MCP server.
 type Config struct {
-	Addr                    string        `json:"addr"`
-	Path                    string        `json:"path"`
-	Transport               string        `json:"transport"`
-	SSEPath                 string        `json:"sse_path"`
-	Stateless               bool          `json:"stateless"`
-	AllowedHosts            []string      `json:"allowed_hosts"`
-	DisableLocalhostProtect bool          `json:"disable_localhost_protection"`
-	MaxRequestBodyBytes     int64         `json:"max_request_body_bytes"`
-	MaxConcurrentRequests   int           `json:"max_concurrent_requests"`
-	MaxConcurrentStreams    int           `json:"max_concurrent_streams"`
-	RequestTimeout          time.Duration `json:"request_timeout"`
-	SessionTimeout          time.Duration `json:"session_timeout"`
-	CommandTimeout          time.Duration `json:"command_timeout"`
-	MaxOutputBytes          int64         `json:"max_output_bytes"`
-	MaxSteps                int           `json:"max_steps"`
-	MaxIterations           int           `json:"max_iterations"`
-	MaxProcessScan          int           `json:"max_process_scan"`
-	MaxCPUSample            int           `json:"max_cpu_sample"`
-	MaxResultItems          int           `json:"max_result_items"`
-	MaxJSONDepth            int           `json:"max_json_depth"`
-	TLSCertFile             string        `json:"tls_cert_file"`
-	TLSKeyFile              string        `json:"tls_key_file"`
-	TLSClientCAFile         string        `json:"tls_client_ca_file"`
-	TLSMinVersion           string        `json:"tls_min_version"`
-	Keys                    []string      `json:"-"`
+	Mode                               string
+	Warning, Critical, PressureWarning int64
+	History                            bool
+	Addr                               string        `json:"addr"`
+	Path                               string        `json:"path"`
+	Transport                          string        `json:"transport"`
+	SSEPath                            string        `json:"sse_path"`
+	Stateless                          bool          `json:"stateless"`
+	AllowedHosts                       []string      `json:"allowed_hosts"`
+	DisableLocalhostProtect            bool          `json:"disable_localhost_protection"`
+	MaxRequestBodyBytes                int64         `json:"max_request_body_bytes"`
+	MaxConcurrentRequests              int           `json:"max_concurrent_requests"`
+	MaxConcurrentStreams               int           `json:"max_concurrent_streams"`
+	RequestTimeout                     time.Duration `json:"request_timeout"`
+	SessionTimeout                     time.Duration `json:"session_timeout"`
+	MaxOutputBytes                     int64         `json:"max_output_bytes"`
+	MaxSteps                           int           `json:"max_steps"`
+	MaxIterations                      int           `json:"max_iterations"`
+	MaxProcessScan                     int           `json:"max_process_scan"`
+	MaxCPUSample                       int           `json:"max_cpu_sample"`
+	MaxResultItems                     int           `json:"max_result_items"`
+	MaxJSONDepth                       int           `json:"max_json_depth"`
+	TLSCertFile                        string        `json:"tls_cert_file"`
+	TLSKeyFile                         string        `json:"tls_key_file"`
+	TLSClientCAFile                    string        `json:"tls_client_ca_file"`
+	TLSMinVersion                      string        `json:"tls_min_version"`
+	Keys                               []string      `json:"-"`
 }
 
 // Load reads environment, including optional key file.
 func Load() (*Config, error) {
 	cfg := &Config{
-		Addr:                    envStr("DIAG_ADDR", ":8080"),
+		Warning: envInt64("DIAG_WARN_PERCENT", 90), Critical: envInt64("DIAG_CRITICAL_PERCENT", 97), PressureWarning: envInt64("DIAG_PSI_WARN_PERCENT", 20),
+		Mode: strings.ToLower(envStr("DIAG_MODE", "full")), History: envBool("DIAG_HISTORY", true),
+		Addr:                    envStr("DIAG_ADDR", "127.0.0.1:8080"),
 		Path:                    envStr("DIAG_MCP_PATH", "/mcp"),
 		Transport:               envStr("DIAG_TRANSPORT", "streamable"),
 		SSEPath:                 envStr("DIAG_SSE_PATH", "/sse"),
 		Stateless:               envBool("DIAG_STATELESS", false),
 		AllowedHosts:            envList("DIAG_ALLOWED_HOSTS"),
 		DisableLocalhostProtect: envBool("DIAG_DISABLE_LOCALHOST_PROTECTION", false),
-		MaxRequestBodyBytes:     envInt64("DIAG_MAX_REQUEST_BODY_BYTES", 4<<20),
-		MaxConcurrentRequests:   int(envInt64("DIAG_MAX_CONCURRENT_REQUESTS", 64)),
-		MaxConcurrentStreams:    int(envInt64("DIAG_MAX_CONCURRENT_STREAMS", 64)),
+		MaxRequestBodyBytes:     envInt64("DIAG_MAX_REQUEST_BODY_BYTES", 256<<10),
+		MaxConcurrentRequests:   int(envInt64("DIAG_MAX_CONCURRENT_REQUESTS", 8)),
+		MaxConcurrentStreams:    int(envInt64("DIAG_MAX_CONCURRENT_STREAMS", 8)),
 		RequestTimeout:          envDuration("DIAG_REQUEST_TIMEOUT", 30*time.Second),
 		SessionTimeout:          envDuration("DIAG_SESSION_TIMEOUT", 5*time.Minute),
-		CommandTimeout:          envDuration("DIAG_COMMAND_TIMEOUT", 5*time.Second),
 		MaxOutputBytes:          envInt64("DIAG_MAX_OUTPUT_BYTES", 2<<20),
-		MaxSteps:                int(envInt64("DIAG_MAX_STEPS", 50)),
-		MaxIterations:           int(envInt64("DIAG_MAX_ITERATIONS", 2000)),
+		MaxSteps:                int(envInt64("DIAG_MAX_STEPS", 20)),
+		MaxIterations:           int(envInt64("DIAG_MAX_ITERATIONS", 200)),
 		MaxProcessScan:          int(envInt64("DIAG_MAX_PROCESS_SCAN", 5000)),
 		MaxCPUSample:            int(envInt64("DIAG_MAX_CPU_SAMPLE", 200)),
-		MaxResultItems:          int(envInt64("DIAG_MAX_RESULT_ITEMS", 1000)),
-		MaxJSONDepth:            int(envInt64("DIAG_MAX_JSON_DEPTH", 30)),
+		MaxResultItems:          int(envInt64("DIAG_MAX_RESULT_ITEMS", 200)),
+		MaxJSONDepth:            int(envInt64("DIAG_MAX_JSON_DEPTH", 10)),
 		TLSCertFile:             envStr("DIAG_TLS_CERT_FILE", ""),
 		TLSKeyFile:              envStr("DIAG_TLS_KEY_FILE", ""),
 		TLSClientCAFile:         envStr("DIAG_TLS_CLIENT_CA_FILE", ""),
 		TLSMinVersion:           envStr("DIAG_TLS_MIN_VERSION", "1.2"),
 	}
-	switch strings.ToLower(cfg.Transport) {
+	if cfg.Warning < 1 || cfg.Critical <= cfg.Warning || cfg.Critical > 100 || cfg.PressureWarning < 1 || cfg.PressureWarning > 100 {
+		return nil, fmt.Errorf("invalid diagnostic thresholds")
+	}
+	if cfg.Mode != "full" && cfg.Mode != "compact" {
+		return nil, fmt.Errorf("DIAG_MODE must be full or compact")
+	}
+	if cfg.MaxOutputBytes <= 0 || cfg.MaxRequestBodyBytes <= 0 || cfg.MaxConcurrentRequests <= 0 || cfg.MaxConcurrentStreams <= 0 || cfg.RequestTimeout <= 0 || cfg.MaxSteps <= 0 || cfg.MaxIterations <= 0 || cfg.MaxResultItems <= 0 || cfg.MaxJSONDepth <= 0 {
+		return nil, fmt.Errorf("diagnostic limits must be positive")
+	}
+	cfg.Transport = strings.ToLower(cfg.Transport)
+	switch cfg.Transport {
 	case "streamable", "sse", "both":
 	default:
 		return nil, fmt.Errorf("DIAG_TRANSPORT must be streamable, sse or both")
@@ -88,9 +101,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("DIAG_TLS_CLIENT_CA_FILE (mTLS) requires DIAG_TLS_CERT_FILE and DIAG_TLS_KEY_FILE")
 	}
 	switch cfg.TLSMinVersion {
-	case "1.0", "1.1", "1.2", "1.3":
+	case "1.2", "1.3":
 	default:
-		return nil, fmt.Errorf("DIAG_TLS_MIN_VERSION must be 1.0, 1.1, 1.2 or 1.3")
+		return nil, fmt.Errorf("DIAG_TLS_MIN_VERSION must be 1.2 or 1.3")
 	}
 	keys, err := loadKeys()
 	if err != nil {

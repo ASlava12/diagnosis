@@ -23,8 +23,8 @@ func (s *Service) Interfaces(ctx context.Context) (any, error) {
 		dir := filepath.Join(root, name)
 		item := map[string]any{
 			"name":      name,
+			"ifindex":   parseUint(s.readTrim(filepath.Join(dir, "ifindex"))),
 			"operstate": s.readTrim(filepath.Join(dir, "operstate")),
-			"address":   s.readTrim(filepath.Join(dir, "address")),
 			"mtu":       parseSignedInt(s.readTrim(filepath.Join(dir, "mtu"))),
 			"carrier":   s.readTrim(filepath.Join(dir, "carrier")) == "1",
 			"sys_path":  dir,

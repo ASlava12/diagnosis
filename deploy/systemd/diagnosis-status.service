@@ -1,0 +1,38 @@
+[Unit]
+Description=Read-only diagnosis status snapshot
+After=agent-diagnostic.service
+Requisite=agent-diagnostic.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/diagnosis-smart --status
+Group=agent-diagnostic
+User=diagnosis-status
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RuntimeDirectory=diagnosis-status
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0077
+TimeoutStartSec=50s
+MemoryMax=128M
+TasksMax=32
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+DevicePolicy=closed
+IPAddressDeny=any
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/run/docker.sock -/run/containerd -/etc/agent-diagnostic
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@mount @reboot @swap @privileged
+SystemCallErrorNumber=EPERM

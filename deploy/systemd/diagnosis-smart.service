@@ -1,0 +1,38 @@
+[Unit]
+Description=Collect sanitized hardware metrics for diagnosis
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/diagnosis-smart
+RuntimeDirectory=diagnosis
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+UMask=0077
+TimeoutStartSec=2min
+MemoryMax=128M
+TasksMax=32
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/tmp /var/tmp -/dev/shm -/etc/agent-diagnostic
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@mount @reboot @swap @privileged @network-io
+SystemCallFilter=capset
+SystemCallErrorNumber=EPERM

@@ -9,18 +9,31 @@ ExecStart=/usr/local/bin/agent-diagnostic
 Environment=DIAG_ADDR=127.0.0.1:8443
 Environment=DIAG_MCP_PATH=/mcp
 Environment=DIAG_SSE_PATH=/sse
-Environment=DIAG_TRANSPORT=both
-Environment=DIAG_DISABLE_LOCALHOST_PROTECTION=true
+Environment=DIAG_TRANSPORT=streamable
+LoadCredential=keys.txt:/etc/agent-diagnostic/keys.txt
+Environment=DIAGNOSTIC_API_KEYS_FILE=%d/keys.txt
 EnvironmentFile=-/etc/agent-diagnostic/env
 DynamicUser=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
-ProtectHome=read-only
+ProtectHome=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+NoExecPaths=/
+ExecPaths=/usr/local/bin/agent-diagnostic
+InaccessiblePaths=/tmp /var/tmp -/dev/shm
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 PrivateTmp=yes
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictAddressFamilies=AF_INET AF_INET6
 RestrictNamespaces=yes
 RestrictRealtime=yes
 MemoryDenyWriteExecute=yes
@@ -33,10 +46,6 @@ CPUWeight=100
 IOAccounting=yes
 Restart=on-failure
 RestartSec=2
-
-# SMART access may require running as root or granting device-specific
-# permissions. If the service runs with DynamicUser=yes, expose only the
-# devices and tools the operator intends to allow.
 
 [Install]
 WantedBy=multi-user.target

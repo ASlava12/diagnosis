@@ -4,9 +4,14 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ASlava12/diagnosis/internal/auth"
 	"github.com/ASlava12/diagnosis/internal/codemode"
 	"github.com/ASlava12/diagnosis/internal/diag"
 	"github.com/ASlava12/diagnosis/internal/limitjson"
@@ -14,6 +19,7 @@ import (
 
 // Options configures the MCP server.
 type Options struct {
+	WatchContext   context.Context
 	Name           string
 	Version        string
 	Diag           *diag.Service
@@ -23,107 +29,137 @@ type Options struct {
 // NewServer creates an MCP server with read-only diagnostic tools.
 func NewServer(opts Options) *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{Name: opts.Name, Version: opts.Version}, nil)
-	limits := opts.CodeModeLimits
-	opts.Diag.ConfigureCodeModeLimits(limits)
-	if limits.MaxSteps <= 0 {
-		limits.MaxSteps = 50
+	opts.Diag.ConfigureCodeModeLimits(opts.CodeModeLimits)
+	var mu sync.Mutex
+	var registered []string
+	refresh := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		names := opts.Diag.Tools()
+		for _, old := range registered {
+			if !slices.Contains(names, old) {
+				srv.RemoveTools(old)
+			}
+		}
+		for _, name := range names {
+			if slices.Contains(registered, name) {
+				continue
+			}
+			schema := emptyObject()
+			switch name {
+			case "get_service_resources", "get_service_status", "get_service_restarts", "list_failed_services":
+				schema = objectSchema(map[string]any{"name": stringProp("Optional exact service name including .service")})
+			case "list_processes":
+				schema = listProcessesSchema()
+			case "get_sysctl":
+				schema = sysctlSchema()
+			case "get_disk_smart":
+				schema = objectSchema(map[string]any{"device": stringProp("Optional exact disk name such as /dev/nvme0n1. Omit to list all cached disks.")})
+			case "get_metrics":
+				schema = objectSchema(map[string]any{"name": stringProp("Metric name from discover_metrics."), "args": map[string]any{"type": "object", "additionalProperties": true}}, "name")
+			case "get_metrics_history":
+				schema = objectSchema(map[string]any{"limit": intProp("Recent 10-second samples, up to 360. Default 60.")})
+			case "get_disk_usage", "get_disk_inodes":
+				schema = diskUsageSchema()
+			case "code_mode":
+				schema = codeModeSchema()
+			}
+			srv.AddTool(&mcp.Tool{Name: name, Description: descriptions[name], InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, toolHandler(opts.Diag.Limits.MaxOutputBytes, func(ctx context.Context, args map[string]any) (any, error) {
+				start := time.Now()
+				out, err := opts.Diag.Call(ctx, name, args)
+				slog.InfoContext(ctx, "diagnostic", "tool", name, "key", auth.FingerprintFromContext(ctx), "duration_ms", time.Since(start).Milliseconds(), "success", err == nil)
+				return out, err
+			}))
+		}
+		registered = names
 	}
-	if limits.MaxIterations <= 0 {
-		limits.MaxIterations = 2000
+	refresh()
+	// Reconcile discovery at request time, and notify connected clients of
+	// changes even when they are idle. Service.Call rechecks each invocation.
+	srv.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if method == "tools/list" {
+				refresh()
+			}
+			return next(ctx, method, req)
+		}
+	})
+	if ctx := opts.WatchContext; ctx != nil {
+		go func() {
+			ticker := time.NewTicker(30 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					refresh()
+				}
+			}
+		}()
 	}
-	if limits.MaxResultItems <= 0 {
-		limits.MaxResultItems = 1000
-	}
-	if limits.MaxDepth <= 0 {
-		limits.MaxDepth = 30
-	}
-
-	addGenericTool(srv, opts.Diag)
-	addSimpleTool(srv, "list_processes", "List Linux processes from /proc with read-only filters and sorting.", listProcessesSchema(), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.ListProcesses(ctx, args)
-	})
-	addSimpleTool(srv, "get_sysctl", "Read sysctl-like values from /proc/sys as flat and nested maps.", sysctlSchema(), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.Sysctl(ctx, args)
-	})
-	addSimpleTool(srv, "read_proc", "Read one file under /proc. Path is resolved and restricted to /proc.", pathSchema("Relative or absolute /proc path to read."), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.ReadFileArg(ctx, opts.Diag.BaseProc, args)
-	})
-	addSimpleTool(srv, "list_proc", "List one directory under /proc. Path is resolved and restricted to /proc.", pathSchema("Relative or absolute /proc directory to list."), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.ListDirArg(ctx, opts.Diag.BaseProc, args)
-	})
-	addSimpleTool(srv, "read_sys", "Read one file under /sys. Path is resolved and restricted to /sys.", pathSchema("Relative or absolute /sys path to read."), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.ReadFileArg(ctx, opts.Diag.BaseSys, args)
-	})
-	addSimpleTool(srv, "list_sys", "List one directory under /sys. Path is resolved and restricted to /sys.", pathSchema("Relative or absolute /sys directory to list."), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.ListDirArg(ctx, opts.Diag.BaseSys, args)
-	})
-	addNoArgTool(srv, "get_memory", "Read /proc/meminfo and calculate memory usage.", func(ctx context.Context) (any, error) {
-		return opts.Diag.Memory(ctx)
-	})
-	addNoArgTool(srv, "get_load", "Read /proc/loadavg and CPU count.", func(ctx context.Context) (any, error) {
-		return opts.Diag.Load(ctx)
-	})
-	addNoArgTool(srv, "get_uptime", "Read /proc/uptime and boot time.", func(ctx context.Context) (any, error) {
-		return opts.Diag.Uptime(ctx)
-	})
-	addNoArgTool(srv, "list_disks", "Enumerate block devices from /proc/partitions, /sys/block and diskstats.", func(ctx context.Context) (any, error) {
-		return opts.Diag.ListDisks(ctx)
-	})
-	addSimpleTool(srv, "get_disk_usage", "Run read-only df for a mount path or all mounts.", diskUsageSchema(), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.DiskUsage(ctx, args)
-	})
-	addSimpleTool(srv, "get_disk_smart", "Collect SMART data from smartctl, nvme smart-log and hddtemp for one validated /dev device.", deviceSchema(), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.DiskSmart(ctx, args)
-	})
-	addNoArgTool(srv, "get_temperatures", "Collect temperatures from /sys/class/thermal, /sys/class/hwmon and sensors CLI when available.", func(ctx context.Context) (any, error) {
-		return opts.Diag.Temperatures(ctx)
-	})
-	addNoArgTool(srv, "get_interfaces", "Read network interfaces from /sys/class/net.", func(ctx context.Context) (any, error) {
-		return opts.Diag.Interfaces(ctx)
-	})
-	addNoArgTool(srv, "get_network_summary", "Aggregate network interface byte counters.", func(ctx context.Context) (any, error) {
-		return opts.Diag.NetworkSummary(ctx)
-	})
-	addNoArgTool(srv, "get_system_info", "Read kernel, OS release, hostname and DMI identity facts.", func(ctx context.Context) (any, error) {
-		return opts.Diag.SystemInfo(ctx)
-	})
-	addNoArgTool(srv, "get_cpu_info", "Summarize /proc/cpuinfo: CPU count, models, vendors and flags.", func(ctx context.Context) (any, error) {
-		return opts.Diag.CPUInfo(ctx)
-	})
-	addNoArgTool(srv, "list_filesystems", "Read /proc/mounts and /proc/filesystems.", func(ctx context.Context) (any, error) {
-		return opts.Diag.Filesystems(ctx)
-	})
-	addNoArgTool(srv, "get_dns", "Read /etc/resolv.conf and hostname configuration.", func(ctx context.Context) (any, error) {
-		return opts.Diag.DNS(ctx)
-	})
-	addSimpleTool(srv, "code_mode", "Run a minimal safe diagnostic Code Mode DSL: JSON steps that call only read-only diagnostic tools.", codeModeSchema(), func(ctx context.Context, args map[string]any) (any, error) {
-		return opts.Diag.CodeMode(ctx, args)
-	})
-
 	return srv
 }
 
-func addGenericTool(srv *mcp.Server, svc *diag.Service) {
-	srv.AddTool(&mcp.Tool{
-		Name:        "list_tools",
-		Description: "List available read-only diagnostic tools and security limits.",
-		InputSchema: emptyObject(),
-	}, toolHandler(func(ctx context.Context, args map[string]any) (any, error) {
-		return svc.ListTools(ctx, args)
-	}))
+var descriptions = map[string]string{
+	"list_failed_services":    "Failed systemd services in the last snapshot.",
+	"get_service_status":      "Systemd state and resource counters, optionally filtered by exact unit name.",
+	"get_service_resources":   "Systemd unit memory, tasks and cumulative CPU time where accounting is enabled.",
+	"get_service_restarts":    "Systemd services reporting restarts.",
+	"list_containers":         "Cached Docker state, restart counts, OOM and health from local metadata.",
+	"get_container_resources": "Live Docker cgroup v2 resource counters and limits.",
+	"get_gpu_amd":             "AMD GPU load, temperature and VRAM use.",
+	"get_gpu_nvidia":          "NVIDIA GPU load, memory, temperature and power.",
+	"get_zfs_pools":           "ZFS pool space and online state.",
+	"get_dmi_memory":          "Installed memory module capacities.",
+	"get_pci_inventory":       "Numeric PCI class, vendor and device IDs.",
+	"get_clock_sync":          "Chrony offset, clock frequency and dispersion.",
+	"get_network_drivers":     "NIC error and packet counters by interface index.",
+	"get_md_details":          "MD member count by array index.",
+	"get_ipmi_sensors":        "Local IPMI sensor readings without labels.",
+	"get_cpu_power":           "CPU package power, temperature and busy frequency.",
+
+	"discover_metrics":    "List currently available diagnostic names for get_metrics or Code Mode.",
+	"get_metrics":         "Read a single available metric by name with optional arguments.",
+	"get_health_summary":  "Check memory, storage, PSI, RAID, temperatures and service health. Unknown indicates missing evidence.",
+	"get_metrics_history": "Recent in-memory load, CPU, memory, swap and network counters. CPU -1 means no previous sample.",
+	"get_pressure":        "Linux PSI averages and cumulative stall time.",
+	"get_socket_summary":  "Aggregate protocol socket usage without endpoints.",
+	"get_tcp_stats":       "TCP retransmissions, connection and error counters.",
+	"get_swap_stats":      "Paging, swap, page faults and OOM counters.",
+	"get_file_limits":     "Kernel file handle allocation and limit.",
+	"get_raid_status":     "Linux MD array state and member availability.",
+	"get_cpu_frequency":   "Current CPU clock policies and frequency limits.",
+	"get_interrupts":      "Interrupt counts by CPU and IRQ.",
+	"get_softirqs":        "Software interrupt counts by CPU and category.",
+	"get_disk_inodes":     "Total and free inode counts for supported local mounts.",
+
+	"get_disk_io":          "One-second disk throughput, latency, queue depth and utilization sample. Check age_seconds.",
+	"get_cpu_usage":        "One-second utilization and I/O wait sample per logical CPU. Check age_seconds.",
+	"get_vm_activity":      "One-second sample of swap activity, runnable and blocked tasks, interrupts and context switches. Check age_seconds.",
+	"get_numa_stats":       "Cached per-node NUMA allocation counters since boot.",
+	"get_cpu_topology":     "Cached mapping of logical CPUs to cores, sockets and NUMA nodes.",
+	"get_disk_geometry":    "Cached sector sizes, I/O alignment and discard limits in bytes.",
+	"list_tools":           "List available diagnostic tools.",
+	"list_processes":       "Show process resource usage without command lines.",
+	"get_sysctl":           "Read selected kernel tuning metrics.",
+	"get_memory":           "Summarize memory and swap usage.",
+	"get_load":             "Show load averages and CPU count.",
+	"get_uptime":           "Show uptime and boot time.",
+	"list_disks":           "List block devices and I/O counters.",
+	"get_disk_smart":       "Read the latest SMART snapshot. Check stale and health before using it. No device I/O.",
+	"get_hardware_sensors": "Read cached lm-sensors temperatures, voltages and fan speeds, with sample age.",
+	"get_disk_usage":       "Show capacity of supported local mounts.",
+	"get_temperatures":     "Read thermal and hwmon temperatures from sysfs.",
+	"get_interfaces":       "List network interfaces and traffic counters.",
+	"get_network_summary":  "Aggregate network traffic counters.",
+	"get_system_info":      "Show kernel, OS and hardware model.",
+	"get_cpu_info":         "Summarize CPU models, vendors and flags.",
+	"list_filesystems":     "List mount points and supported filesystem types.",
+	"code_mode":            "Run bounded JSON steps over diagnostic results.",
 }
 
-func addSimpleTool(srv *mcp.Server, name, description string, schema any, fn func(context.Context, map[string]any) (any, error)) {
-	srv.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: schema}, toolHandler(fn))
-}
-
-func addNoArgTool(srv *mcp.Server, name, description string, fn func(context.Context) (any, error)) {
-	srv.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: emptyObject()}, toolHandler(func(ctx context.Context, _ map[string]any) (any, error) {
-		return fn(ctx)
-	}))
-}
-
-func toolHandler(fn func(context.Context, map[string]any) (any, error)) mcp.ToolHandler {
+func toolHandler(maxBytes int64, fn func(context.Context, map[string]any) (any, error)) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args map[string]any
 		if len(req.Params.Arguments) > 0 {
@@ -138,9 +174,12 @@ func toolHandler(fn func(context.Context, map[string]any) (any, error)) mcp.Tool
 		if err != nil {
 			return errorResult(err.Error()), nil
 		}
-		b, err := json.MarshalIndent(out, "", "  ")
+		b, err := json.Marshal(out)
 		if err != nil {
 			return errorResult("failed to encode result: " + err.Error()), nil
+		}
+		if maxBytes > 0 && int64(len(b)) > maxBytes {
+			return errorResult("result exceeds output limit"), nil
 		}
 		return &mcp.CallToolResult{
 			Content:           []mcp.Content{&mcp.TextContent{Text: string(b)}},
@@ -187,20 +226,12 @@ func sysctlSchema() map[string]any {
 		"name":    stringProp("Dotted sysctl name, e.g. vm.swappiness."),
 		"filter":  stringProp("Regex filter for sysctl names."),
 		"pattern": stringProp("Alias for filter."),
-		"limit":   intProp("Maximum sysctl entries to return. Default 500."),
+		"limit":   intProp("Maximum sysctl entries to return. Defaults to all allowed names."),
 	})
 }
 
-func pathSchema(desc string) map[string]any {
-	return objectSchema(map[string]any{"path": stringProp(desc)}, "path")
-}
-
-func deviceSchema() map[string]any {
-	return objectSchema(map[string]any{"device": stringProp("Block device path, e.g. /dev/sda or /dev/nvme0n1.")}, "device")
-}
-
 func diskUsageSchema() map[string]any {
-	return objectSchema(map[string]any{"mount": stringProp("Absolute mount path. Omit for df -P for all filesystems.")})
+	return objectSchema(map[string]any{"mount": stringProp("Optional local mount point, e.g. / or /var.")})
 }
 
 func codeModeSchema() map[string]any {

@@ -1,85 +1,9 @@
-# Security research — `agent-diagnostic` MCP server
+# Архив аудита diagnosis
 
-Директория с результатами аудита безопасности Go-сервиса
-`github.com/ASlava12/diagnosis` (read-only Linux-диагностика поверх MCP HTTP/SSE).
+Отчёты описывают предыдущую версию. В 0.2 универсальные операции чтения удалены, чтение ограничено по объёму, а каждый источник открывается через отдельный `os.Root`. Для долгих соединений выделен отдельный лимит.
 
-Цель задания: непрерывно исследовать код на безопасность и каждую найденную
-уязвимость оформлять отдельным отчётом с воспроизводимым PoC.
+- [AGENT-DIAG-2026-12-12-001-read-proc-unbounded-memory-dos](AGENT-DIAG-2026-12-12-001-read-proc-unbounded-memory-dos.md)
+- [AGENT-DIAG-2026-12-12-002-read-proc-symlink-scope-escape](AGENT-DIAG-2026-12-12-002-read-proc-symlink-scope-escape.md)
+- [AGENT-DIAG-2026-12-12-003-sse-stream-pins-concurrency-slot](AGENT-DIAG-2026-12-12-003-sse-stream-pins-concurrency-slot.md)
 
-## Подтверждённые уязвимости
-
-| ID | Название | Класс | CVSS | Статус | Отчёт | PoC |
-|----|----------|-------|------|--------|-------|-----|
-| 001 | `read_proc`/`read_sys`: неограниченная аллокация памяти → DoS-краш | CWE-400/770 | 6.5 | подтверждено (live-краш) | `AGENT-DIAG-2026-12-12-001-read-proc-unbounded-memory-dos.md` | `poc/unbounded_read_test.go` |
-| 002 | `read_proc`/`read_sys`: не ограничены своим корнем; symlink-escape в соседний корень → утечка секретов | CWE-59/200/668 | 6.5 | подтверждено (live-чтение `/etc/shadow`) | `AGENT-DIAG-2026-12-12-002-read-proc-symlink-scope-escape.md` | `poc/proc_scope_symlink_test.go` |
-
-Оба PoC прогоняются без реального Linux-`/proc` (детерминированно) против
-настоящих функций пакета `internal/diag`:
-
-```bash
-cd report/poc && go test -v ./...   # или из корня:
-go test ./report/poc -v
-```
-
-Живые доказательства сняты на production-хосте `192.168.1.72` (сервер под root,
-Linux 7.0.0-42-generic), бинарь SHA-256 `281be85b…`.
-
-## Общий корень 001 и 002
-
-Обе уязвимости проистекают из одного места — `internal/diag/fs.go`:
-
-- `SafeFS.ReadFile` вызывает `os.ReadFile(resolved)` **без учёта `Stat().Size()`** и
-  без передачи `context`; обрезка по `MaxOutputBytes`/`max` выполняется только
-  ПОСЛЕ того, как весь файл уже в памяти → `DIAG_MAX_OUTPUT_BYTES` не защищает.
-  Это ядро 001.
-- `SafeFS.allowed(resolved)` сверяет разрешённый symlink-путь с **общим** списком
-  корней `[/proc,/sys,/etc]`, а не с корнем конкретного инструмента. Поэтому
-  `read_proc` через magic-симлинк `/proc/<pid>/root` уходит в `/etc` и читает
-  `/etc/shadow`. Это ядро 002.
-
-Рекомендуемый общий фикс (привязка инструмента к одному корню + строгая
-проверка `resolved` против этого корня + ограниченное чтение через `io.CopyN`
-с пред-проверкой размера) описан в отчётах.
-
-## Что проверено и НЕ является отдельной уязвимостью
-
-Перечислены ниже для полноты аудита (проверено grep’ом всех мест чтения в
-`internal/diag` + живым прогоном):
-
-- **`get_sysctl` (`walkFiles`, `internal/diag/system.go`)** — обход `/proc/sys`
-  ограничен: фильтр `info.Size() > 4096` пропускает большие псевдо-файлы, есть
-  `ctx.Err()` в колбэке и `SkipDir` по `max`. Ветка `{name:...}` читает
-  `s.FS.ReadFile` без лимита, но путь зажат в `/proc/sys` (`.`→`/` нейтралзует
-  `..`), файлы малы. **Чисто.**
-- **`list_processes` `sample_ms`** — читается из args без обрезки, но `sampleCPU`
-  ждёт через `select { case <-ctx.Done() / <-time.After(...) }`, то есть прерывается
-  `DIAG_REQUEST_TIMEOUT`; переполнение `time.Duration` даёт мгновенное срабатывание,
-  не зависание. **Чисто.**
-- **`readTrim` → `ReadFileLimited(path, 1<<20)`** — формально страдает тем же
-  дефектом, что 001 (`ReadFileLimited` вызывает полный `ReadFile` и лишь потом
-  режет), но в текущем коде вызывается **только на фиксированные внутренние
-  маленькие пути** (`/proc/uptime`, `/proc/stat`, `/proc/<pid>/stat`, `/etc/passwd`, …)
-  и не достижим пользователем для `/proc/kcore`. **Латентная слабость того же
-  класса, что 001; фикс 001 закрывает её автоматически.**
-- **Внешние команды (`df`, `smartctl`, `nvme`, `hddtemp`, `sensors`)** — запуск через
-  `exec.CommandContext` фиксированным argv; устройство — якорный `devicePattern`
-  `^/dev/(nvme\d+n?\d*|sd[a-z]+|…)$`; mount-path отвергает `;|&$\`)\\` и требует
-  префикс `/`; вывод ограничен `limitedBuffer`; `Setpgid`+`Kill(-pgid)`+`WaitDelay`
-  не оставляют осиротевших процессов (проверено при `DIAG_COMMAND_TIMEOUT=5ms`).
-  **Чисто.**
-- **Auth (`internal/auth/auth.go`)** — пустые ключи отбрасываются, сравнение через
-  `subtle.ConstantTimeCompare`, ключи хранятся SHA-256-хэшами. **Тайминг-оракула в
-  candidate-loop нет** (хэш считается один раз, дальше только constant-time).
-  Отсутствует rate-limit/lockout по ключу — риск перебора слабого ключа, но это
-  hardening-задание уровня деплоя, не app-дефект с PoC-крашем.
-
-## Ограничения аудита / что дальше
-
-- Задача данного рунда — «исследование + отчёт + PoC»; патчи 001/002 намеренно
-  не применялись (ожидает подтверждения объёма: фиксить или только репортить).
-- TLS/mTLS в сервисе есть (`DIAG_TLS_*`), но это mitigation, а не предмет
-  находки; brute-force ключа всё ещё требует внешнего rate-limit.
-- Возможные следующие поверхности (не показали отдельной уязвимости выше
-  порога PoC): enumeration `/proc/<pid>/environ` разных процессов (тот же класс
-  002), поведение SSE-эндпоинта под `concurrencyLimit` (долгие GET-стримы
-  держат слот).
+Проверки выполняются командой `go test ./report/poc ./cmd/agent-diagnostic`.

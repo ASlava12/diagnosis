@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"golang.org/x/time/rate"
 )
 
 type ctxKey int
@@ -109,11 +111,21 @@ func (s *Store) Authenticate(r *http.Request) (string, error) {
 
 // Middleware returns require-auth for protected MCP endpoints.
 func (s *Store) Middleware(next http.Handler) http.Handler {
+	// Allocate buckets only for configured keys. Untrusted requests never grow this map.
+	buckets := make(map[string]*rate.Limiter, len(s.entries))
+	for _, e := range s.entries {
+		buckets[e.id] = rate.NewLimiter(10, 40)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, err := s.Authenticate(r)
 		if err != nil {
 			w.Header().Set("WWW-Authenticate", "Bearer realm=\"agent-diagnostic\"")
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if !buckets[id].Allow() {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(ContextFromFingerprint(r.Context(), id)))

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -73,6 +72,9 @@ func TestListProcessesFiltersAndSorts(t *testing.T) {
 		t.Fatalf("want 1 filtered proc, got %#v", m)
 	}
 	first := procs[0].(map[string]any)
+	if _, ok := first["cmdline"]; ok {
+		t.Fatal("command line exposed")
+	}
 	if first["name"] != "nginx" || first["user"] != "www-data" {
 		t.Fatalf("unexpected proc map: %#v", first)
 	}
@@ -192,7 +194,7 @@ func TestTemperaturesFromSysFS(t *testing.T) {
 	}
 }
 
-func TestSystemInfoCPUFilesystemsAndDNS(t *testing.T) {
+func TestSystemInfoCPUFilesystems(t *testing.T) {
 	svc, root := newTestService(t)
 	writeFile(t, filepath.Join(root, "proc", "sys", "kernel", "hostname"), "diag-test\n")
 	writeFile(t, filepath.Join(root, "proc", "sys", "kernel", "osrelease"), "6.8.0\n")
@@ -219,7 +221,7 @@ flags		: fpu vme de pse
 	writeFile(t, filepath.Join(root, "etc", "resolv.conf"), "nameserver 1.1.1.1\nnameserver 8.8.8.8\nsearch example.com\noptions ndots:2\n")
 
 	sys := mustMap(t, mustCall(t, svc.SystemInfo))
-	if sys["hostname"] != "diag-test" || sys["kernel"] != "6.8.0" || sys["boot_id"] != "boot-uuid" || sys["os_id"] != "test" {
+	if sys["hostname"] != "diag-test" || sys["kernel"] != "6.8.0" || sys["boot_id"] != nil || sys["os_id"] != "test" {
 		t.Fatalf("unexpected system info: %#v", sys)
 	}
 	cpu := mustMap(t, mustCall(t, svc.CPUInfo))
@@ -232,10 +234,6 @@ flags		: fpu vme de pse
 	fs := mustMap(t, mustCall(t, svc.Filesystems))
 	if num(t, fs["mount_count"]) != 2 || num(t, fs["fs_count"]) < 2 {
 		t.Fatalf("unexpected filesystems: %#v", fs)
-	}
-	dns := mustMap(t, mustCall(t, svc.DNS))
-	if dns["hostname"] != "diag-test" || len(sliceAny(dns["nameservers"])) != 2 || sliceAny(dns["search"])[0] != "example.com" {
-		t.Fatalf("unexpected dns: %#v", dns)
 	}
 }
 
@@ -290,65 +288,6 @@ func num(t *testing.T, v any) float64 {
 	}
 }
 
-func TestParseLmSensorsUsesTempInputsOnlyAndMillidegrees(t *testing.T) {
-	out := parseLmSensors(`coretemp-isa-0000
-Adapter: ISA adapter
-Package id 0:
-  temp1_input: 45000.000
-  temp1_max: 80000.000
-  in0_input: 5100.000
-  power1_input: 1410000000.000
-
-nvme-pci-0100
-Adapter: PCI adapter
-Composite:
-  temp1_input: 34300.000
-  temp2_input: 41200.000
-  energy1_input: 999999.000
-`)
-	if len(out) != 3 {
-		t.Fatalf("want 3 temp sensors, got %#v", out)
-	}
-	if num(t, out[0]["celsius"]) != 45 || out[0]["name"] != "temp1_input" || out[0]["chip"] != "coretemp-isa-0000" || out[0]["adapter"] != "ISA adapter" {
-		t.Fatalf("unexpected first sensor: %#v", out[0])
-	}
-	if num(t, out[1]["celsius"]) != 34.3 || out[1]["chip"] != "nvme-pci-0100" {
-		t.Fatalf("unexpected second sensor: %#v", out[1])
-	}
-	if num(t, out[2]["celsius"]) != 41.2 {
-		t.Fatalf("unexpected third sensor: %#v", out[2])
-	}
-	for _, item := range out {
-		if item["source"] != "sensors -u" {
-			t.Fatalf("unexpected source: %#v", item)
-		}
-	}
-}
-
-func TestNVMeSmartTemperatureCelsius(t *testing.T) {
-	cases := []struct {
-		name string
-		raw  float64
-		want float64
-		ok   bool
-	}{
-		{"kelvin_342", 342, 68.85, true},
-		{"kelvin_307", 307, 33.85, true},
-		{"celsius_already_34", 34, 34, true},
-		{"negative", -1, 0, false},
-		{"too_hot", 1000, 0, false},
-	}
-	for _, tc := range cases {
-		got, ok := nvmeSmartTemperatureCelsius(tc.raw)
-		if ok != tc.ok {
-			t.Errorf("%s: ok=%v want %v", tc.name, ok, tc.ok)
-		}
-		if ok && math.Abs(got-tc.want) > 0.01 {
-			t.Errorf("%s: got=%v want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestListProcessesHonorsScanLimit(t *testing.T) {
 	svc, root := newTestService(t)
 	svc.Limits.MaxProcessScan = 2
@@ -386,5 +325,33 @@ func TestListProcessesHonorsCPUSampleLimit(t *testing.T) {
 	}
 	if num(t, m["count"]) != 2 {
 		t.Fatalf("unexpected count: %#v", m)
+	}
+}
+
+func TestOnlyFixedSources(t *testing.T) {
+	svc, root := newTestService(t)
+	ctx := context.Background()
+	writeFile(t, filepath.Join(root, "proc", "mounts"), "root / ext4 rw,secret 0 0\nuser /data xfs rw 0 0\n")
+	writeFile(t, filepath.Join(root, "proc", "sys", "unknown"), "secret")
+	for name, args := range map[string]map[string]any{
+		"get_sysctl":     {"name": "unknown"},
+		"get_disk_usage": {"mount": "/data"},
+		"read_proc":      {}, "list_proc": {}, "read_sys": {}, "list_sys": {}, "get_disk_smart": {"device": "../../dev/sda"},
+	} {
+		if _, err := svc.Call(ctx, name, args); err == nil {
+			t.Errorf("%s unexpectedly allowed", name)
+		}
+		if _, err := svc.CodeMode(ctx, map[string]any{"steps": []any{map[string]any{"call": name, "args": args}}}); err == nil {
+			t.Errorf("%s allowed by DSL", name)
+		}
+	}
+	mounts := mustCall(t, svc.Filesystems)
+	encoded, err := json.Marshal(mounts)
+	if err != nil || bytes.Contains(encoded, []byte("secret")) {
+		t.Fatal("mount option disclosure")
+	}
+	result, err := svc.Call(ctx, "get_disk_usage", map[string]any{"mount": "/"})
+	if err != nil || len(sliceAny(mustMap(t, result)["filesystems"])) != 1 {
+		t.Fatal("missing root capacity", err)
 	}
 }

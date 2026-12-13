@@ -57,3 +57,28 @@ func TestStoreAcceptsHashedKey(t *testing.T) {
 		t.Fatal("wrong key accepted")
 	}
 }
+
+func TestLimitPerKey(t *testing.T) {
+	s, err := New([]string{"first", "second"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	send := func(key string) int {
+		req := httptest.NewRequest("POST", "/mcp", nil)
+		req.Header.Set("X-API-Key", key)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	limited := false
+	for range 100 {
+		if send("first") == 429 {
+			limited = true
+			break
+		}
+	}
+	if !limited || send("second") != 204 {
+		t.Fatal("expected independent key limits")
+	}
+}

@@ -138,3 +138,19 @@ func TestConditionSupportsMatchesAndRegex(t *testing.T) {
 		t.Fatal("matches prefix condition failed")
 	}
 }
+
+func TestSharedProgramBudget(t *testing.T) {
+	calls := 0
+	e := New(fakeCaller{"metric": func(context.Context, map[string]any) (any, error) { calls++; return 1, nil }}, DefaultLimits())
+	if _, err := e.Execute(context.Background(), Program{Steps: []Step{{Call: "code_mode"}}}); err == nil {
+		t.Fatal("recursive call")
+	}
+	_, err := e.Execute(context.Background(), Program{Steps: []Step{{Op: "foreach", Max: 21, Source: make([]any, 21), Steps: []Step{{Call: "metric"}}}}})
+	if err == nil || calls != 20 {
+		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+	steps := []Step{{ID: "base", Op: "object", Fields: map[string]any{"data": string(make([]byte, 1<<20))}}, {ID: "copies", Op: "object", Fields: map[string]any{"a": "#base", "b": "#base", "c": "#base", "d": "#base"}}}
+	if _, err := e.Execute(context.Background(), Program{Steps: steps}); err == nil {
+		t.Fatal("repeated references bypassed budget")
+	}
+}

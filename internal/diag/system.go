@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,41 +12,43 @@ import (
 	"github.com/ASlava12/diagnosis/internal/saferegex"
 )
 
-// Sysctl reads /proc/sys values as both nested and flat maps.
-func (s *Service) Sysctl(ctx context.Context, rawArgs map[string]any) (any, error) {
-	args := normalizeArgs(rawArgs)
-	if name := getString(args, "name"); name != "" {
-		v, err := s.sysValue(strings.ReplaceAll(name, ".", "/"))
-		if err != nil {
+// Sysctl accepts exact metric names only. Paths never come from the client.
+func (s *Service) Sysctl(ctx context.Context, args map[string]any) (any, error) {
+	names := []string{"vm.swappiness", "vm.dirty_ratio", "vm.dirty_background_ratio", "vm.overcommit_memory", "kernel.pid_max", "kernel.threads-max", "fs.file-max", "net.core.somaxconn", "net.ipv4.ip_forward"}
+	name := getString(args, "name")
+	match, err := compileFilter(getString(args, "filter"), getString(args, "pattern"))
+	if err != nil {
+		return nil, err
+	}
+	limit := getInt(args, "limit", len(names))
+	flat, nested := map[string]any{}, map[string]any{}
+	for _, key := range names {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return map[string]any{"name": name, "value": v, "path": filepath.Join(s.BaseProc, "sys", strings.ReplaceAll(name, ".", "/"))}, nil
-	}
-
-	matchFilter, err := compileFilter(getString(args, "filter"), getString(args, "pattern"))
-	if err != nil {
-		return nil, err
-	}
-	limit := getInt(args, "limit", 500)
-	root := filepath.Join(s.BaseProc, "sys")
-	flat := map[string]any{}
-	nested := map[string]any{}
-	err = s.walkFiles(ctx, root, limit, func(path string, data []byte) error {
-		rel, relErr := filepath.Rel(root, path)
-		if relErr != nil {
-			return nil
+		if name != "" && name != key || name == "" && match != nil && !match(key) {
+			continue
 		}
-		name := strings.ReplaceAll(rel, string(filepath.Separator), ".")
-		if matchFilter != nil && !matchFilter(name) {
-			return nil
+		path := filepath.Join(s.BaseProc, "sys", strings.ReplaceAll(key, ".", "/"))
+		data, err := s.FS.ReadFileLimited(path, 4096)
+		if err != nil {
+			if name != "" {
+				return nil, err
+			}
+			continue
 		}
-		v := parseSysValue(data)
-		flat[name] = v
-		setNested(nested, strings.Split(name, "."), v)
-		return nil
-	})
-	if err != nil {
-		return nil, err
+		value := parseSysValue(data)
+		if name != "" {
+			return map[string]any{"name": key, "value": value}, nil
+		}
+		flat[key] = value
+		setNested(nested, strings.Split(key, "."), value)
+		if limit > 0 && len(flat) >= limit {
+			break
+		}
+	}
+	if name != "" {
+		return nil, fmt.Errorf("sysctl name is not allowed")
 	}
 	return map[string]any{"count": len(flat), "flat": flat, "nested": nested}, nil
 }
@@ -169,19 +169,6 @@ func (s *Service) bootTimeSeconds() int64 {
 	return 0
 }
 
-func (s *Service) sysValue(rel string) (any, error) {
-	rel = strings.TrimPrefix(rel, "/")
-	path, err := safeJoin(filepath.Join(s.BaseProc, "sys"), rel)
-	if err != nil {
-		return nil, err
-	}
-	data, err := s.FS.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return parseSysValue(data), nil
-}
-
 func parseSysValue(b []byte) any {
 	v := strings.TrimRight(strings.ToValidUTF8(string(b), "\ufffd"), "\n\x00 ")
 	if v == "" {
@@ -211,43 +198,6 @@ func setNested(root map[string]any, parts []string, value any) {
 			m = next
 		}
 	}
-}
-
-func (s *Service) walkFiles(ctx context.Context, root string, max int, fn func(path string, data []byte) error) error {
-	if max <= 0 {
-		max = 1000
-	}
-	count := 0
-	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if cerr := ctx.Err(); cerr != nil {
-			return cerr
-		}
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() || !d.Type().IsRegular() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil || info.Size() <= 0 || info.Size() > 4096 {
-			return nil
-		}
-		if !s.FS.allowed(filepath.Clean(path)) {
-			return nil
-		}
-		data, err := os.ReadFile(filepath.Clean(path))
-		if err != nil {
-			return nil
-		}
-		if err := fn(path, data); err != nil {
-			return err
-		}
-		count++
-		if count >= max {
-			return filepath.SkipDir
-		}
-		return nil
-	})
 }
 
 func (s *Service) kvFile(path string) map[string]string {

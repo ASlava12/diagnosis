@@ -19,33 +19,8 @@ This service exposes one high-level MCP tool named `code_mode`. It accepts a sma
 }
 ```
 
-## Example: collect SMART for all NVMe disks
+## Limits
 
-```json
-{
-  "version": 1,
-  "steps": [
-    {"id": "disks", "call": "list_disks", "args": {}},
-    {"id": "nvmes", "op": "filter", "source": "#disks.disks", "where": {"name": {"op": "contains", "value": "nvme"}}},
-    {
-      "id": "smart",
-      "op": "foreach",
-      "source": "#nvmes",
-      "max": 20,
-      "steps": [
-        {"id": "one", "call": "get_disk_smart", "args": {"device": "item.dev_path"}}
-      ],
-      "output": "#one"
-    }
-  ],
-  "output": "#smart"
-}
-```
+Only registered diagnostics are callable. Recursive `code_mode` calls are rejected. There are no commands, imports, file operations or networking primitives in the DSL.
 
-## Safety properties
-
-- Only registered diagnostic tool names can be called.
-- Commands run without a shell; device and mount arguments are validated.
-- File access is restricted to configured roots such as `/proc` and `/sys`.
-- Step count, iteration count and output size are capped.
-- The DSL is declarative: no user-defined functions, imports, filesystem writes or networking.
+The default limits are 20 steps per list, 200 iterations, 200 result items and depth 10. A program may lower its limits. All branches and loops share a maximum of 20 diagnostic calls and a 4 MiB accounting budget for arguments and intermediate values. The budget counts referenced subtrees each time and includes a per-value overhead. It is not a measurement of Go heap usage.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh diagnosis docker data
+
+[Timer]
+OnActiveSec=10s
+OnUnitActiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

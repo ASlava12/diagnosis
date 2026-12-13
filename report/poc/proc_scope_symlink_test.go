@@ -1,21 +1,14 @@
-// PoC 002: read_proc is not confined to /proc. A path that traverses a
-// chroot-style symlink (/proc/<pid>/root, here modelled as proc/1/root -> ..)
-// EvalSymlinks-resolves into a SIBLING root (/etc), and because SafeFS checks
-// allowed() against the SHARED roots list [/proc,/sys,/etc], the "proc" read
-// returns /etc/shadow — password hashes. Same class as production
-// read_proc {"path":"1/root/etc/shadow"} observed on the live host.
 package poc
 
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/ASlava12/diagnosis/internal/diag"
 )
 
-func TestReadProcEscapesIntoEtcViaSymlink(t *testing.T) {
+func TestReadProcCannotEscapeIntoEtcViaSymlink(t *testing.T) {
 	base := t.TempDir()
 	procDir := filepath.Join(base, "proc")
 	etcDir := filepath.Join(base, "etc")
@@ -38,19 +31,7 @@ func TestReadProcEscapesIntoEtcViaSymlink(t *testing.T) {
 
 	// What a "proc-scoped" caller asks for: proc/1/root/etc/shadow
 	target := filepath.Join(procDir, "1", "root", "etc", "shadow")
-	b, err := sfs.ReadFile(target)
-	if err != nil {
-		t.Fatalf("read failed: %v", err)
+	if _, err := sfs.ReadFile(target); err == nil {
+		t.Fatal("cross-root symlink was followed")
 	}
-	got := string(b)
-
-	resolved, _ := filepath.EvalSymlinks(target)
-	t.Logf("requested path        = %s", target)
-	t.Logf("after EvalSymlinks    = %s", resolved)
-	t.Logf("returned content      = %s", strings.TrimSpace(got))
-
-	if !strings.Contains(got, "$y$") {
-		t.Fatalf("expected /etc/shadow hash to leak via a proc-path read, got %q", got)
-	}
-	t.Logf("CONFIRMED: a proc-scoped path escaped into a sibling /etc root and leaked the shadow hash")
 }

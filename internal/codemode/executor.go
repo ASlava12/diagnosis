@@ -32,6 +32,9 @@ type evalState struct {
 	caller     ToolCaller
 	limits     Limits
 	iterations int
+	calls      int
+	remaining  int
+	exprDepth  int
 }
 
 type ctxData struct {
@@ -54,7 +57,7 @@ func (e *Executor) Execute(ctx context.Context, program Program) (any, error) {
 	if e.Limits.MaxDepth > 0 && limits.MaxDepth > e.Limits.MaxDepth {
 		limits.MaxDepth = e.Limits.MaxDepth
 	}
-	state := &evalState{caller: e.Caller, limits: limits}
+	state := &evalState{remaining: 4 << 20, caller: e.Caller, limits: limits}
 	base := &ctxData{outputs: map[string]any{}, vars: map[string]any{}}
 	var last any
 	for i, step := range program.Steps {
@@ -84,13 +87,67 @@ func (e *Executor) Execute(ctx context.Context, program Program) (any, error) {
 	return state.cap(last), nil
 }
 
+// Account references before copying or encoding a result. Stop walking as
+// soon as the shared budget is exhausted, even for repeated subtrees.
+func (s *evalState) charge(v any, depth int) error {
+	s.remaining -= 16
+	if depth > s.limits.MaxDepth || s.remaining < 0 {
+		return fmt.Errorf("program result exceeds depth or size budget")
+	}
+	switch x := v.(type) {
+	case string:
+		s.remaining -= len(x)
+	case map[string]any:
+		for k, item := range x {
+			s.remaining -= len(k)
+			if err := s.charge(item, depth+1); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, item := range x {
+			if err := s.charge(item, depth+1); err != nil {
+				return err
+			}
+		}
+	}
+	if s.remaining < 0 {
+		return fmt.Errorf("program result exceeds size budget")
+	}
+	return nil
+}
+
 func (s *evalState) runStep(ctx context.Context, parent *ctxData, step Step) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	out, err := s.executeStep(ctx, parent, step)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.charge(out, 0); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *evalState) executeStep(ctx context.Context, parent *ctxData, step Step) (any, error) {
 	if step.Call != "" {
+		if step.Call == "code_mode" {
+			return nil, fmt.Errorf("nested code_mode is disabled")
+		}
+		s.calls++
+		if s.calls > 20 {
+			return nil, fmt.Errorf("too many diagnostic calls")
+		}
 		if s.caller == nil {
 			return nil, fmt.Errorf("tool caller is not configured")
 		}
 		args, err := s.evalMap(step.Args, parent)
 		if err != nil {
+			return nil, err
+		}
+		if err := s.charge(args, 0); err != nil {
 			return nil, err
 		}
 		raw, err := s.caller.Call(ctx, step.Call, args)
@@ -114,6 +171,9 @@ func (s *evalState) runStep(ctx context.Context, parent *ctxData, step Step) (an
 		items := asSlice(src)
 		out := make([]any, 0, len(items))
 		for _, item := range items {
+			if err := s.checkIteration(); err != nil {
+				return nil, err
+			}
 			if matchesWhere(item, step.Where, s) {
 				out = append(out, item)
 			}
@@ -126,6 +186,9 @@ func (s *evalState) runStep(ctx context.Context, parent *ctxData, step Step) (an
 			c := childData(parent, step.Alias, item)
 			m, err := s.evalMap(step.Fields, c)
 			if err != nil {
+				return nil, err
+			}
+			if err := s.charge(m, 0); err != nil {
 				return nil, err
 			}
 			out = append(out, m)
@@ -185,9 +248,10 @@ func (s *evalState) runStep(ctx context.Context, parent *ctxData, step Step) (an
 			return nil, err
 		}
 		if step.Op == "merge" {
-			base, ok := src.(map[string]any)
-			if !ok || base == nil {
-				base = map[string]any{}
+			original, _ := src.(map[string]any)
+			base := make(map[string]any, len(original)+len(fields))
+			for k, v := range original {
+				base[k] = v
 			}
 			for k, v := range fields {
 				base[k] = v
@@ -396,12 +460,11 @@ func (s *evalState) evalValue(v any, ctx *ctxData) (any, error) {
 			if err := s.checkIteration(); err != nil {
 				return nil, err
 			}
-			out, _ = append(out, item), error(nil)
 			ev, err := s.evalValue(item, ctx)
 			if err != nil {
 				return nil, err
 			}
-			out[len(out)-1] = ev
+			out = append(out, ev)
 		}
 		return out, nil
 	default:
@@ -415,6 +478,11 @@ func (s *evalState) evalExpr(expr string, ctx *ctxData) (any, error) {
 		return "", nil
 	}
 	if strings.HasPrefix(expr, "$") {
+		if s.exprDepth >= s.limits.MaxDepth {
+			return nil, fmt.Errorf("expression nesting too deep")
+		}
+		s.exprDepth++
+		defer func() { s.exprDepth-- }()
 		return s.evalFunc(expr, ctx)
 	}
 	if strings.HasPrefix(expr, "#") {
