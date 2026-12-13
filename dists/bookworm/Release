@@ -1,0 +1,12 @@
+Origin: Diagnosis
+Label: Diagnosis
+Suite: bookworm
+Codename: bookworm
+Date: Sun, 13 Dec 2026 16:26:45 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ 980090c6b3e1cb9f1d894ac367be07df2cfb54af1d140880e7ec13093ad3b5a5 530 main/binary-amd64/Packages
+ 3233915f1f127fcc89692a47da72a466a89c04087fec725c6a883e0456a12b88 375 main/binary-amd64/Packages.gz
+ 1d2c38927586efe63c35df1a36efebc9993f614ba45b600c85a3486c19d0957a 530 main/binary-arm64/Packages
+ 24d698e09fd9a383193dbcac8ded77298e79b3e6d491f10cda1c08ab11425726 376 main/binary-arm64/Packages.gz

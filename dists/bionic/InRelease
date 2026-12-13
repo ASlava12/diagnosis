@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: bionic
+Codename: bionic
+Date: Sun, 13 Dec 2026 16:26:44 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ db0fc776b16fd6d0ab0c4dfded86171eb3c7f7f450e76949ad874561e820f1de 539 main/binary-amd64/Packages
+ dcf0530a1c77682680c7a5c06a69e36c57d5e3e91de4f809dec281c5f17d75ba 380 main/binary-amd64/Packages.gz
+ 01909bd4445d9e866a36a03bf9a3053a46d1968003d3a755ec0e79a6d8b3ead0 539 main/binary-arm64/Packages
+ 64fe4e45c8e8d85448af57e5245d58b366701afe54d60d4e3062a699f6811f70 382 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsex0QbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHAX2oL/R5N008VpjS8xK3lzl2S
+fJSRVGc2/d6r/oyopB6bV5RaKfUHtHSTkGpQBNy/qCRAczpCOJeRXkVuvpgjhSMJ
+2XGvgl4VgjVNCw3UGkiH7mlf0XdDJtwXJS4tFeD7MaVWu9xQ0wEkzM3ZQQWAKJJJ
+taicu+oC+y/IvYVUY8/6XpDnsrP3GVTaqQgR5K2nivFQD2GnCjmEVJ6KAt1PSYxN
+Ks0z0NVrcMsUDMqgLhTEjRC2mgKrIvP47dWwAkSn1kbdMaTM3jHBardK4w6k+v2u
+Gimk+1bnrwk46wfLn7aw2eoBxJxhLNldD/uPNX7lpvB9EMeNFtCcIzdEtHYnEwms
+G1JlCpiK6Xt1auHm6pSneh7eNOv7IULUZQLvaSIuT+/GRPDs0fH0ckl/q2X8e6Sw
+Yveu13vKeza1zrau49FWqRGEfzsh1UAQVnXZq9Mqkhc4YetCEkdpoMOOY3bHcHSb
+O/bUvtWCGLoyXSJXTsYGoYNxK9WbUeAKoAXSWt4cySyCWg==
+=9GwT
+-----END PGP SIGNATURE-----

@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: trixie
+Codename: trixie
+Date: Sun, 13 Dec 2026 16:26:45 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ afa002ec4b4810e33b97b8bd0f82ff91b578da7da1937acdc228fa691aa04a11 530 main/binary-amd64/Packages
+ 726d26e238a5e436b6092dcae0a08e95220b5832b7a8843abf884b153ffffb5d 374 main/binary-amd64/Packages.gz
+ 212858f18f3fca2584b5090da7d912d52d8ec7c4e7fa8384317157b5f0cb7462 530 main/binary-arm64/Packages
+ 9d22f9772630fa27f20d31c6907a8abf13e3745e2a13300e487d1091c0b7f27d 376 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsex0UbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHAJXUL/A//TyDrvvTTDgCCyYpc
+pFmStW+5HGzomEK5gp5Ol6uAQLoObtUVZ+al1ylGl9nospPZFSucmk5fdvVvfhoF
+HJOsp5NHAeBqsLxgtucD1auJq9C2Fv1V74lgLzmcX8O8+23kR+HBPBBYTOH4go+G
+TNNlc6keMlrrHP1iOxJELIX509p/BkQy+r5n9W7abwgYIrHoBM4M50OjzEgDMtKq
+Lif0+QsKCC0gDGMmfIGI5QCl4UicNZ4lsRm6pu1XS2rX+VXAYrUPaZ9NJbZ47cB5
+kJtM+QXrcor6+SlK9TUQRpycqyCGocDzpYKGZ5VURq2jorwAaAaOINAipV39/v9m
+cK/wqPLbTCUr5J+cfNDpwTf8qLCD7UzmHYjeaF5MaCsrC0yiJ3E7/s8vM/fkmq5E
+M+OPEAfUu9bzU4iLx+61NjWqBsBGwbiHUmhw4JyLjeLXK/wV8ZgyT3B5Okb0qDzX
+Pbd/vm73hW1UA7u5YtSvizKwRIbpms0kX76kkSUrQi8Myw==
+=j2nP
+-----END PGP SIGNATURE-----

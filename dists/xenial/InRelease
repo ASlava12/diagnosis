@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: xenial
+Codename: xenial
+Date: Sun, 13 Dec 2026 16:26:44 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ aaeaa5a61736a6c3548fdec8c28af110ce6becfce68ffeb974e48bde66656af9 539 main/binary-amd64/Packages
+ 104819f1e6b760e947b643f0fe62cf9ee490c621d0a3603a58d4f957ab5766d6 383 main/binary-amd64/Packages.gz
+ 272427bc1075a83ec50b03dedde40073368734147e7ba89944eebd018be5c0a0 539 main/binary-arm64/Packages
+ c26b039360053eb57427bab0dd6201deb52872c968f41ec44712d6a1f430474e 381 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsex0QbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHAexgL/31X6EJfiKMogqXSws79
+EcpPaDFPETQUCD6Gxp1RHrC1pBFYVcl9lzsJSwRXVBs8798zOuVHpxD3u3hnmEa+
+tnPbaFYbFJY4T+lVTSErzZfSz/pk8v8eyF6JxwtdFBu2yUWA+SfcMLRmKqGaGKoE
+6PvRe694Vdh8+Yka6xeHP54bhTya60xLd9FYEpE1PN6hG2KmnZTqVeEQI7LnBnQN
+rKg77vOWJTYdC/fOaYbRLx9R3q1WiKRgGsyJfhyKwwZgraT9iSu7OxrU48eGpbvn
+xBtoS9pOTJgAgkVRypQu3z0woq72cFeJktRgtuOq1zkD9FCFSiRkLqPQ8LNra2n/
+jUCs8htWQk7Fxp4hzpmMupy59eN2sUbmxft48l/OK1xTOoSresh52P5fulEjXeEr
+AFgoL8HQbUbR/qFC2uaSGEvNe+tgYMqhFo2dnJXf/e4MsQPzW6tLj68iB8vHdcFD
+55hDh5V3WrlafpORlUCQd87Q9t0lxThs+bRqadpsQYdVXA==
+=sDPi
+-----END PGP SIGNATURE-----

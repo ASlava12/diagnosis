@@ -1,0 +1,12 @@
+Origin: Diagnosis
+Label: Diagnosis
+Suite: trixie
+Codename: trixie
+Date: Sun, 13 Dec 2026 16:26:45 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ afa002ec4b4810e33b97b8bd0f82ff91b578da7da1937acdc228fa691aa04a11 530 main/binary-amd64/Packages
+ 726d26e238a5e436b6092dcae0a08e95220b5832b7a8843abf884b153ffffb5d 374 main/binary-amd64/Packages.gz
+ 212858f18f3fca2584b5090da7d912d52d8ec7c4e7fa8384317157b5f0cb7462 530 main/binary-arm64/Packages
+ 9d22f9772630fa27f20d31c6907a8abf13e3745e2a13300e487d1091c0b7f27d 376 main/binary-arm64/Packages.gz

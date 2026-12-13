@@ -1,0 +1,12 @@
+Origin: Diagnosis
+Label: Diagnosis
+Suite: noble
+Codename: noble
+Date: Sun, 13 Dec 2026 16:26:45 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ 523a023c26f3e7f8e5eeb2ab5d9235acee3caef0fcd634af8bc20b43501fffa2 539 main/binary-amd64/Packages
+ 90ea3e85403c5eda54590313d12515bd5cdc3a8d90b8e72432486b2aa33f4ced 381 main/binary-amd64/Packages.gz
+ bb42fe1ebf3e6ddec324521f7b26c337183373767339939121cd294d9fe9e29f 539 main/binary-arm64/Packages
+ a70665f23d68c5c1668cddc3c7164964a1b722aeb7335f739a1d8e88a637ec9c 380 main/binary-arm64/Packages.gz

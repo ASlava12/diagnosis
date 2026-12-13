@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: bookworm
+Codename: bookworm
+Date: Sun, 13 Dec 2026 16:26:45 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ 980090c6b3e1cb9f1d894ac367be07df2cfb54af1d140880e7ec13093ad3b5a5 530 main/binary-amd64/Packages
+ 3233915f1f127fcc89692a47da72a466a89c04087fec725c6a883e0456a12b88 375 main/binary-amd64/Packages.gz
+ 1d2c38927586efe63c35df1a36efebc9993f614ba45b600c85a3486c19d0957a 530 main/binary-arm64/Packages
+ 24d698e09fd9a383193dbcac8ded77298e79b3e6d491f10cda1c08ab11425726 376 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsex0UbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHAtzIL/Rebh7rTD7t4bOFRS9N4
+1KTLPVxUHOraHK6Mn1NHlD/ykyGqZlBAtJ4/7ObjAqdSYIMzMByUpsBH8R3PcfDC
+f/5+jTQmak0K3Mcfws0SL+W891ewEeNNqcs26PcDp3xe63q/Fsfg/iint2XUhozx
+jdNKykWyzLSQau6tTZxh/ZiXZXfThruJD0wO3kMlpzFrB5JREBcWN8BW6Yd9BTCA
+iu9daz2v86xZNDGnL0BfIJcYK1Cxzr4FpPbGEGggX0V2MUfEXcdr51h2++Z0vgJE
+txN9nP5EJheJ+/7HTRKMH0fWXjuS0ww8qROE80bkydIsb6ObYx8KZ8EMUutMOrHZ
+nb5Mjm3OA4PxHRk0CyWkriEv7wjIYK3kzQUj6d+TmBy7cWKKPNy5jM+UHQeKPbFy
+8top4fzYvRjySmu5dcBsJwY7+LkBn7oFwWmN8ttDKy7sUE1/54JZqeoK9ilA0KJr
+8/nY3299kgXPoClKl3c9tyMikLGim8ENECZh2KSQKabkhA==
+=h3uj
+-----END PGP SIGNATURE-----

@@ -1,0 +1,14 @@
+Package: agent-diagnostic
+Version: 0.10.0-1+ubuntu14.04
+Architecture: amd64
+Section: admin
+Priority: optional
+Maintainer: Diagnosis maintainers <noreply@users.noreply.github.com>
+Installed-Size: 19883
+Depends: coreutils, passwd, diffutils, util-linux
+Description: Read-only diagnostic MCP service for Ubuntu 14.04
+ Static Go daemon with mandatory Linux seccomp filtering on all threads.
+Filename: pool/agent-diagnostic_0.10.0-1+ubuntu14.04_amd64.deb
+Size: 11157666
+SHA256: 3f4058121d5276e49fc08e364a7501419ded6eaa7a9cb9a6161b426973f42e25
+

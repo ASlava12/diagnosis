@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: focal
+Codename: focal
+Date: Sun, 13 Dec 2026 16:26:45 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ bcafae4b09d9c6b85359b2c54cec265f736bc3c379f52493806968576d04b4a0 539 main/binary-amd64/Packages
+ 9efabb671f775445258c3a5f60c9c0e45753d79957c3c9db97849de009d2f88b 381 main/binary-amd64/Packages.gz
+ bb961838435354674816f5feb6af3bfd3e6e93ebd915de70e02c02aebfd0e7a5 539 main/binary-arm64/Packages
+ fcf70b8e3e463cac656bad93f4f940fd5e407d5760a334b490713f87e4772db3 379 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsex0UbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHAbyIL/3pjEHSohhPPAr4RzNVO
+lP53TbytcjETaaQrErHfiD0IrBhgYfBU3AKKY5b1SsCd/fDQp8zLAAb8vOtFP/R0
+YzD/zl7S7xwkytWj75UM+ToEos9q+6jo7V12eBWC+pGQPllwl8CxNqPVCqBpAD67
+VPcddpETmPB3pPJLnvt3U/yEFSjs21ZB0hphF07XNSZxxWOs1LkwqZdnmhKSkG9e
+T5/i+X6Fyiibmz+pewFny5LyBR7RTRnTXsPGpHfpLKSwB3Y/UmNMHuIgk+H/5tNx
+x9kEZtcnTKKElmFV/Ig9ISjHKJ0RdVOAZvPRe85IJBe1VsM/AS4G7Bl7A9Hxxc/+
+BrDTeQ6Vm92V0hEqtXWLgW+lqB7y7dXi7qClNuuwX87ncJYhi69HykVZpLRp7eNM
+CRXRCcY6lE9p2VL18OoKvZE11ue3nscSFyRtFU6ryZCS2IdYdINGD8XVKIxyyCE7
+UfkG/4MNt5UXeOpK5cF9K/5FK4jApO2FpbWK7YVvwojdrw==
+=a//f
+-----END PGP SIGNATURE-----

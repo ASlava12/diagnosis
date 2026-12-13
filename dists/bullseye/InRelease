@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: bullseye
+Codename: bullseye
+Date: Sun, 13 Dec 2026 16:26:45 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ 1a2748850829d069de19f23c83f028e37834946a489130b788ff0d838d93d03f 530 main/binary-amd64/Packages
+ af5654eb458d50b048e2ace00dce07f0a6430c9d2bb0420db5a17254fe1190a3 374 main/binary-amd64/Packages.gz
+ ed9fe86cc1f9ed835ae8c1e72010a16809a54e62b2ee70cc57bfea1ef37be575 530 main/binary-arm64/Packages
+ a13767ce71abfbe6266aea07d58be710945a18500319f41dd70397081346b690 376 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsex0UbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHAx9YL/RH3//KJX8g4p+NsNXYp
+y84AO9TcVMeF5yH5NTTdqZMu2Jzr1JDupuoX4gEC85LWQ/6N6vHDZg5Wgu+3DIKg
+R85hPgbMbSSlYJmD30CPZVyAreVnik6Gig9F2JXNqh49piFSFFZyNTtmu3wDsp7a
+qayb3DTFhnBnwrWexzAX04+ispIFaXU/3c03/bY9UPnSuSv3A3u0i8NPl3ZcYhB6
+reemJUIA1ZuNJkSWVe+pisOZJoW9YCOl5AJUfNqlvlQsbWJ4i2ylgPzL7SSvzNEB
+ryDrhp6vBEBqw9HwePKwglIfWnaBN5WkMa9T+8z886RA6DnQVloA9jRF78qMmRBN
+A+FCAatrxsJqOEx7WDTONRr/xzUiDGNp8bjUL01cHW8V2VZK8ZFRUY6/zgxNaI/d
+YUbt9fGsIZLrpD7x1cgZ7ODnz0IIZQnXyD1ZtbDwptt3ExCe1jDbaahg4qEwPT7a
+UEy4d57o2+zGUFPhK79wPk6sXzwnPWbtGbwE8xkpgD8xyQ==
+=mJio
+-----END PGP SIGNATURE-----

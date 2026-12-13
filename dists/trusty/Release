@@ -1,0 +1,12 @@
+Origin: Diagnosis
+Label: Diagnosis
+Suite: trusty
+Codename: trusty
+Date: Sun, 13 Dec 2026 16:26:44 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ d9b105ffa2915d0269567646d2fabc37c48dccd036e57c115cf902ae5fd2f0c8 539 main/binary-amd64/Packages
+ ce740f87a7e29f97d85e87ec0ada85bbe81161479ecc856674004eb2312cca91 380 main/binary-amd64/Packages.gz
+ 352a7585ab0e1509baa8d6d9dbd8a5f117c2e13e334d9f4c7d94763e62f15fdf 539 main/binary-arm64/Packages
+ 480065d330c73a91a596ddf6498611505c4d941c2c6aab2c6f0468fe74c9372b 378 main/binary-arm64/Packages.gz

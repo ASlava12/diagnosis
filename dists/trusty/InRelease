@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: Diagnosis
+Label: Diagnosis
+Suite: trusty
+Codename: trusty
+Date: Sun, 13 Dec 2026 16:26:44 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ d9b105ffa2915d0269567646d2fabc37c48dccd036e57c115cf902ae5fd2f0c8 539 main/binary-amd64/Packages
+ ce740f87a7e29f97d85e87ec0ada85bbe81161479ecc856674004eb2312cca91 380 main/binary-amd64/Packages.gz
+ 352a7585ab0e1509baa8d6d9dbd8a5f117c2e13e334d9f4c7d94763e62f15fdf 539 main/binary-arm64/Packages
+ 480065d330c73a91a596ddf6498611505c4d941c2c6aab2c6f0468fe74c9372b 378 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQHPBAEBCAA5FiEEwxCZ4n+aiwTDNW3LRNc5KpLrMcAFAmsex0QbFIAAAAAABAAO
+bWFudTIsMi41KzEuMTIsMCwzAAoJEETXOSqS6zHAAhwL/RjRbQwwOuEr3BULqjX3
+8t2Wvu9N+2xUWAzRwjK0B5RD+jJ88/FPR6s53c6Af/UqDtPQxtJ8pyZV2mp1jFIw
+85AeoSeqlQwt1sJPemGH1ltsjCPVbRDnkFivWpVe0wVhFJ/HOrYBogwQ3EHOwxn5
+cChBBDR1+DLEg5rFkJi2yC1/JMc1Ui21x/9xQGQsB+eVKO9VlKmp8xaXCoWZiN4c
+7Q5faYxjt2e+mAVz6tLcPnvOJMssqqwmhBoj9TQMe3xwTC7PDcI9dd5NA87JyiLS
+pNoVeuCdZuzO/fKvXTqwyF0WrsjCmdQGjri2YplOvp60kv5XiMTeoHSxgjPCY7U4
+ACWa7tg4/mAGncn23IlflGJX9OcFU/m1dQaj+R8RpGeghXxhoE+G7/1xTEtJI6mz
+bj9KahdpW2FcoaTvwLewqiBErMxlcvFD5YBcBFTv5+JsQ78a56jtCBf4f+1uSIRO
+mDqBudEXO//F5/IKVyhK1S+Ed/tkYblL7Gvzpv6HW1o40A==
+=jX35
+-----END PGP SIGNATURE-----

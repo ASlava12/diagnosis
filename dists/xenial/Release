@@ -1,0 +1,12 @@
+Origin: Diagnosis
+Label: Diagnosis
+Suite: xenial
+Codename: xenial
+Date: Sun, 13 Dec 2026 16:26:44 GMT
+Architectures: amd64 arm64
+Components: main
+SHA256:
+ aaeaa5a61736a6c3548fdec8c28af110ce6becfce68ffeb974e48bde66656af9 539 main/binary-amd64/Packages
+ 104819f1e6b760e947b643f0fe62cf9ee490c621d0a3603a58d4f957ab5766d6 383 main/binary-amd64/Packages.gz
+ 272427bc1075a83ec50b03dedde40073368734147e7ba89944eebd018be5c0a0 539 main/binary-arm64/Packages
+ c26b039360053eb57427bab0dd6201deb52872c968f41ec44712d6a1f430474e 381 main/binary-arm64/Packages.gz
