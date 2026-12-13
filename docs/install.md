@@ -68,7 +68,7 @@ Download SHA256SUMS, SHA256SUMS.sigstore.json and the required files from the sa
 
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity https://github.com/ASlava12/diagnosis/.github/workflows/release.yml@refs/tags/v0.10.0 \
+  --certificate-identity https://github.com/ASlava12/diagnosis/.github/workflows/release.yml@refs/tags/v1.0.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
@@ -76,7 +76,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 The administrative script runs locally as root. No lifecycle operation is reachable from MCP. Examples for a verified package on Jammy amd64 follow.
 
 ```sh
-deb=./agent-diagnostic_0.10.0-1+ubuntu22.04_amd64.deb
+deb=./agent-diagnostic_1.0.0-1+ubuntu22.04_amd64.deb
 sudo sh diagnosis-admin.sh --preflight "$deb"
 sudo env DIAG_NO_START=1 dpkg -i "$deb"
 sudo sh diagnosis-admin.sh --verify

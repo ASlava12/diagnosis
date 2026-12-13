@@ -13,7 +13,7 @@ from payload import admin, hook, payload
 dist = Path('dist')
 out = dist / 'release'
 out.mkdir(parents=True, exist_ok=True)
-version = os.environ.get('VERSION', '0.10.0').removeprefix('v')
+version = os.environ.get('VERSION', '1.0.0').removeprefix('v')
 if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
     raise ValueError('expected version x.y.z')
 epoch = int(os.environ.get('SOURCE_DATE_EPOCH', '0'))
