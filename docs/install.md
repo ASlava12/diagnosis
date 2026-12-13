@@ -45,3 +45,46 @@ Pre-existing files and accounts, edited generated configuration, user-created dr
 ## CI and release
 
 Pull requests and main pushes run tests, the isolated sandbox check, govulncheck for both architectures and binaries, Ubuntu package tests and MCP smoke tests. Build artifacts contain no deployment credentials. Pushing a version tag matching `vX.Y.Z` publishes verified assets to GitHub Releases after successful checks. CI has no SSH credentials and never deploys to hosts.
+
+## Release verification and managed upgrades
+
+Download SHA256SUMS, SHA256SUMS.sigstore.json and the required files from the same release into a trusted directory. With Cosign 3 on the workstation, verify the signing identity and then the downloaded files. The signed manifest covers the DEBs, executables, scripts and diagnosis.cdx.json (CycloneDX inventory of the shipped Go binaries).
+
+```sh
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/ASlava12/diagnosis/.github/workflows/release.yml@refs/tags/v0.7.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+The administrative script runs locally as root. No lifecycle operation is reachable from MCP. Examples for a verified package on Jammy amd64 follow.
+
+```sh
+deb=./agent-diagnostic_0.7.0-1+ubuntu22.04_amd64.deb
+sudo sh diagnosis-admin.sh --preflight "$deb"
+sudo env DIAG_NO_START=1 dpkg -i "$deb"
+sudo sh diagnosis-admin.sh --verify
+sudo sh diagnosis-admin.sh --dry-run
+```
+
+Omit DIAG_NO_START for a regular installation. On a fresh install this flag also skips timer and cron activation. On a legacy host the job can be started manually. Preflight checks package compatibility and path conflicts. It cannot prove the kernel will accept the filter. Verification compares installed runtime files with local SHA-256 records. It excludes optional documentation and administrator credentials. Keep a verified copy of diagnosis-admin.sh outside the installation to run `sudo sh diagnosis-admin.sh --check-removed` after removal. The audit reports potential leftovers, including preserved local files, and never deletes them.
+
+For a DEB upgrade with rollback use `sudo sh diagnosis-admin.sh --upgrade-deb NEW.deb PREVIOUS.deb` with verified packages for the same Ubuntu release and architecture. The previous package must match the installed version. The wrapper reinstalls it if configuration, integrity checking or an active service check fails. Direct apt and dpkg upgrades do not invoke this wrapper.
+
+For systemd standalone installations use `sudo sh install-diagnosis.sh --preflight`, then install normally or pass `--no-start`. Later, run the new installer with `--upgrade` beside both new verified binaries. This updates binaries only, preserves units, keys and ownership records, and restores the previous binaries if the restart check fails. The uninstaller supports `--dry-run` before removal. Service checks monitor process state for four seconds. Check /healthz and run an authenticated query afterwards. Rollback cannot recover from power loss, disk failure or an unavailable previous package.
+
+## APT archive
+
+The signed archive is published on the apt branch. Check the key fingerprint before installing it and scope trust to this repository. For Ubuntu 22.04 use jammy. For 26.04 substitute resolute.
+
+```sh
+base=https://raw.githubusercontent.com/ASlava12/diagnosis/apt
+curl -fsSL "$base/diagnosis.gpg" -o diagnosis.gpg
+test "$(gpg --show-keys --with-colons diagnosis.gpg | awk -F: '/^fpr:/{print $10;exit}')" = C31099E27F9A8B04C3356DCB44D7392A92EB31C0 || exit 1
+sudo install -m 0644 diagnosis.gpg /usr/share/keyrings/diagnosis.gpg
+echo "deb [signed-by=/usr/share/keyrings/diagnosis.gpg] $base jammy main" | sudo tee /etc/apt/sources.list.d/diagnosis.list
+sudo apt-get update
+sudo apt-get install agent-diagnostic
+```
+
+The repository source and public key are administrator-managed. To detach the archive, remove the two files you created above. For Precise amd64 prefer the verified offline DEB due to legacy HTTPS and APT support. The archive also contains a precise index. Release maintainers build indexes with `python3 deploy/deb/apt.py VERIFIED_RELEASE_DIR APT_CHECKOUT --key FINGERPRINT` using an offline signing key, then publish the signed files to the apt branch. The signing key stays outside GitHub Actions.

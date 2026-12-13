@@ -50,3 +50,25 @@ Status files have mode 0640, expire after five minutes and contain operational i
 | ipmitool | get_ipmi_sensors |
 
 All extra commands use fixed read queries and extract numeric fields only. The status account has no capabilities and restricted device access. Hardware-specific commands may require separately reviewed host permissions. No privileges or packages are added automatically for missing hardware. Failed or empty sources are hidden at the next successful refresh. The MCP service never runs the utilities.
+
+## Additional metrics in 0.7
+
+| Metric | Interpretation |
+|---|---|
+| get_agent_status | Agent version, mode, uptime, process RSS, goroutines, in-flight diagnostic calls including this call, confinement fields and snapshot ages |
+| get_oom_events | Kernel oom_kill total and delta since the penultimate history sample when available |
+| get_blocked_processes, get_zombie_processes | Visible D and Z processes within the configured scan and result limits |
+| get_cpu_throttling | Throttling counters at the visible cgroup root when exposed |
+| get_memory_fragmentation | Free blocks by allocation order in each buddy allocator zone |
+| get_network_errors | Interface error and drop totals plus TCP retransmissions when available |
+| get_conntrack_usage | Current and configured maximum tracked connections |
+| get_disk_latency | Mean read and write completion times over the lifetime of each device |
+| get_filesystem_errors | Exposed ext4 errors_count values |
+| get_kernel_taint, get_entropy | Taint bit mask and available entropy bits |
+| get_time_drift | Local chronyc tracking sample, available under the same conditions as get_clock_sync |
+
+Collector health describes the freshness of the snapshot. A healthy snapshot may contain no usable readings. The status tool distinguishes missing, invalid and stale files. A health issue includes its component, severity, reason, evidence and suggested investigation. A recent increase in OOM kills is critical. Conntrack uses the configured warning and critical utilization thresholds. No automatic changes are made.
+
+### Short-lived cache
+
+Identical concurrent default queries share one collection. Cache lifetimes are one second for memory, load and CPU info, two seconds for processes and network, three for Docker cgroups, five for filesystem metrics, ten minutes for the disk inventory and one hour for system identity. Parameterized queries bypass this cache. Each fixed slot accepts a successful result up to 256 KiB serialized. Snapshot-backed tools still check the executable and sample on every invocation. The cache and bounded history live in RAM and disappear on restart.

@@ -1,6 +1,6 @@
 # Agent Diagnostic MCP
 
-Read-only Linux metrics for MCP clients. Version 0.6 requires **Linux amd64 or arm64** with seccomp filtering on all threads. The Ubuntu 12.04 package selects the legacy filter installation method. Build static binaries with Go 1.27.5. On unsupported platforms or if the sandbox cannot be installed, startup fails before listening.
+Read-only Linux metrics for MCP clients. Version 0.7 requires **Linux amd64 or arm64** with seccomp filtering on all threads. The Ubuntu 12.04 package selects the legacy filter installation method. Build static binaries with Go 1.27.5. On unsupported platforms or if the sandbox cannot be installed, startup fails before listening.
 
 - [Install Ubuntu DEBs or standalone binaries](docs/install.md)
 - [Choose Full or Compact mode, tune history and configure systemd or Docker diagnostics](docs/diagnostics.md)
@@ -11,13 +11,15 @@ Read-only Linux metrics for MCP clients. Version 0.6 requires **Linux amd64 or a
 - Query memory, load, uptime, CPU, OS, block devices, disk space, temperatures, processes, filesystems, interfaces and traffic counters.
 - Query selected kernel settings by exact name or filter. Call `get_sysctl` without arguments to discover available names.
 - Inspect the registry with `list_tools` and combine diagnostics with [Code Mode](docs/code_mode.md).
-- All authenticated keys have the same access. Treat results as private. They include process names, users, hostnames, interface names and mount points.
+- Use the [Linux-only key profile](docs/security.md) to exclude Docker-specific diagnostics. Treat results as private. They include process names, users, hostnames, interface names and mount points.
 
 ### Changes from 0.1
 
 Removed arbitrary procfs and sysfs reads and listings, DNS lookups, command lines, mount options, MAC addresses and boot IDs. Live temperatures come from sysfs. The MCP binary needs no external utilities or device permissions. The optional [hardware collector](docs/hardware.md) supplies SMART, sensor, CPU, memory and disk metrics. Linux metrics, a small RAM history and health checks work without external commands. Optional diagnostics appear when their sources are available.
 
 `get_disk_usage` returns `mount`, `fstype`, `total_bytes`, `available_bytes` and `used_bytes` from statfs. Supported local mounts are `/`, `/var`, `/home`, `/boot`, `/srv`, `/opt` and `/var/lib` on ext2/3/4, XFS, Btrfs, ZFS, overlay, F2FS or bcachefs. Results reflect the service mount namespace. Hidden mounts, missing sensors and inaccessible processes may be absent.
+
+See [new diagnostics and agent status](docs/diagnostics.md) and [APT, Cosign and upgrade rollback](docs/install.md).
 
 ## Managed installation and removal
 
