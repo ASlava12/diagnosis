@@ -39,6 +39,7 @@ mount -t sysfs sys /sys
 mount -t devtmpfs dev /dev
 mount -t securityfs securityfs /sys/kernel/security
 ip link set lo up
+export DIAG_LANDLOCK=required
 export DIAG_ADDR=127.0.0.1:8443
 export DIAGNOSTIC_API_KEYS_FILE=/run/credentials/agent-diagnostic.service/keys.txt
 if grep -q security=apparmor /proc/cmdline; then
@@ -75,6 +76,6 @@ cd /guest
 chmod +x init
 find . | cpio -o -H newc >/guest.cpio
 for mode in apparmor selinux; do
- timeout 120 "${qemu[@]}" -cpu max -m 1200 -nic none -nographic -no-reboot -kernel /kernel/boot/vmlinuz* -initrd /guest.cpio -append "console=$console rdinit=/init panic=-1 quiet security=$mode enforcing=1" |tee "/tmp/$mode.log"
+ timeout 120 "${qemu[@]}" -cpu max -m 1200 -nic none -nographic -no-reboot -kernel /kernel/boot/vmlinuz* -initrd /guest.cpio -append "console=$console rdinit=/init panic=-1 quiet security=$mode lsm=landlock,$mode enforcing=1" |tee "/tmp/$mode.log"
  grep -q DIAGNOSIS_POLICY_OK "/tmp/$mode.log"
 done

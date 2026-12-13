@@ -15,6 +15,9 @@ import (
 
 // Install the same filter on every thread before accepting requests.
 func lockDown() error {
+	if err := enforceLandlock(); err != nil {
+		return err
+	}
 	if err := installFilter(); err != nil {
 		return err
 	}

@@ -13,6 +13,7 @@ import (
 
 // Service wires together fixed diagnostic sources.
 type Service struct {
+	Landlock                           bool
 	LinuxOnly                          bool
 	Version                            string
 	runtimeState                       *runtimeState

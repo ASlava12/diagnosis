@@ -44,7 +44,7 @@ func (s *Service) capabilities(ctx context.Context) (any, error) {
 	return out, nil
 }
 func (s *Service) isolation() result {
-	out := result{"sandbox": s.Sandbox}
+	out := result{"sandbox": s.Sandbox, "landlock": s.Landlock}
 	if v := s.sys("fs/selinux/enforce"); v != "" {
 		out["selinux_enforce"] = v
 	}

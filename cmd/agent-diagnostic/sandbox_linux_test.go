@@ -31,3 +31,25 @@ func TestSandbox(t *testing.T) {
 		}
 	}
 }
+
+// Run alone with DIAG_LANDLOCK=required. Check Landlock without seccomp
+// masking its decision. No bytes are written by either probe.
+func TestLandlock(t *testing.T) {
+	if os.Getenv("DIAG_LANDLOCK") != "required" {
+		t.Skip("requires a Landlock kernel")
+	}
+	fd, err := unix.Open("/dev/null", unix.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unix.Close(fd)
+	if err := enforceLandlock(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unix.Open("/dev/null", unix.O_WRONLY, 0); err != unix.EACCES {
+		t.Fatalf("write open: %v", err)
+	}
+	if _, err := os.ReadFile("/proc/uptime"); err != nil {
+		t.Fatal(err)
+	}
+}

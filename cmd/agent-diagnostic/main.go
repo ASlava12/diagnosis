@@ -46,6 +46,7 @@ func main() {
 	if os.Getenv("DIAG_SANDBOX") == "legacy" {
 		svc.Sandbox = "legacy"
 	}
+	svc.Landlock = os.Getenv("DIAG_LANDLOCK") == "required"
 	svc.ConfigureCodeModeLimits(codemode.Limits{
 		MaxSteps:       cfg.MaxSteps,
 		MaxIterations:  cfg.MaxIterations,

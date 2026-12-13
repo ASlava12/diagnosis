@@ -88,3 +88,9 @@ sudo apt-get install agent-diagnostic
 ```
 
 The repository source and public key are administrator-managed. To detach the archive, remove the two files you created above. For Precise amd64 prefer the verified offline DEB due to legacy HTTPS and APT support. The archive also contains a precise index. Release maintainers build indexes with `python3 deploy/deb/apt.py VERIFIED_RELEASE_DIR APT_CHECKOUT --key FINGERPRINT` using an offline signing key, then publish the signed files to the apt branch. The signing key stays outside GitHub Actions.
+
+## Optional Landlock policy
+
+On systems that support [Landlock](https://docs.kernel.org/userspace-api/landlock.html), set `DIAG_LANDLOCK=required` in the agent environment to deny execution, write opens, file creation and removal on all agent threads. The agent also handles cross-directory references on ABI 2 and later and truncation on ABI 3 and later. This mode fails startup if enforcement fails. Existing open descriptors, including the logging stream, remain usable. The policy leaves read access to existing filesystem permissions, the diagnostic allowlist and any host security profile.
+
+The default is `off` for older kernels. Seccomp remains mandatory in either case. Check `get_capabilities.landlock` after restart. The collector runs separately from this policy.
