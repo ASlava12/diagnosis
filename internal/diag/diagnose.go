@@ -17,10 +17,10 @@ type scenario struct {
 var scenarios = map[string]scenario{
 	"general_check":       {nil, []string{"get_load", "get_memory", "get_pressure"}, ""},
 	"slow_server":         {nil, []string{"get_load", "get_pressure", "get_blocked_processes", "get_disk_latency"}, ""},
-	"high_cpu":            {[]string{"pressure", "load"}, []string{"get_load", "get_cpu_throttling", "list_processes"}, "cpu"},
+	"high_cpu":            {[]string{"pressure", "load"}, []string{"get_load", "get_cpu_throttling", "get_cpu_steal", "list_processes"}, "cpu"},
 	"memory_pressure":     {[]string{"memory", "pressure", "oom"}, []string{"get_memory", "get_swap_stats", "get_oom_events"}, "memory"},
-	"disk_full":           {[]string{"space", "inodes", "filesystems"}, []string{"get_disk_usage"}, ""},
-	"disk_latency":        {[]string{"pressure", "raid", "smart"}, []string{"get_disk_latency", "get_blocked_processes"}, "io"},
+	"disk_full":           {[]string{"space", "inodes", "filesystems"}, []string{"get_disk_usage", "get_inode_exhaustion"}, ""},
+	"disk_latency":        {[]string{"pressure", "raid", "smart"}, []string{"get_disk_latency", "get_disk_queue", "get_raid_rebuild", "get_blocked_processes"}, "io"},
 	"network_degradation": {[]string{"conntrack"}, []string{"get_network_errors", "get_conntrack_usage", "get_network_summary"}, ""},
 	"container_problems":  {[]string{"docker"}, []string{"list_containers", "get_container_resources"}, ""},
 	"hardware_health":     {[]string{"smart", "temperature", "raid"}, []string{"get_temperatures", "get_raid_status", "get_disk_smart"}, ""},

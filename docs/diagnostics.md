@@ -90,3 +90,9 @@ Collector health describes the freshness of the snapshot. A healthy snapshot may
 ### Short-lived cache
 
 Identical concurrent default queries share one collection. Cache lifetimes are one second for memory, load and CPU info, two seconds for processes and network, three for Docker cgroups, five for filesystem metrics, ten minutes for the disk inventory and one hour for system identity. Parameterized queries bypass this cache. Each fixed slot accepts a successful result up to 256 KiB serialized. Snapshot-backed tools still check the executable and sample on every invocation. The cache and bounded history live in RAM and disappear on restart.
+
+## Kernel and virtualization evidence
+
+`get_virtualization` reports positive DMI, CPU flag or Xen indicators. An absent indicator leaves the environment unknown. `get_cpu_steal` uses aggregate [CPU accounting](https://docs.kernel.org/filesystems/proc.html) since boot and excludes duplicate guest fields from the total. `get_hugepages` reports pool counts and memory in KiB. `get_balloon_memory` counts page events since boot. These counters do not measure current balloon size. `get_numa_balance` reports [allocation locality](https://docs.kernel.org/admin-guide/numastat.html) per visible NUMA node.
+
+`get_disk_queue` shows [I/O requests currently in progress](https://docs.kernel.org/admin-guide/iostats.html). `get_raid_rebuild` appears when Linux MD reports a percentage for an active operation. `get_inode_exhaustion` applies the configured warning and critical percentages to filesystems with usable inode counts.

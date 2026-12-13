@@ -14,6 +14,7 @@ func (s *Service) metrics() []string {
 	maps.Copy(all, s.linuxTools(""))
 	maps.Copy(all, s.platformTools())
 	maps.Copy(all, s.advanced(""))
+	maps.Copy(all, s.infrastructure(""))
 	return slices.Sorted(maps.Keys(all))
 }
 
@@ -74,6 +75,9 @@ func (s *Service) invoke(ctx context.Context, name string, args result) (any, er
 	fn := s.registry()[name]
 	if fn == nil {
 		fn = s.advanced(name)[name]
+	}
+	if fn == nil {
+		fn = s.infrastructure(name)[name]
 	}
 	if fn == nil {
 		fn = s.optionalTools()[name]
