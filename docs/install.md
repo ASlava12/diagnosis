@@ -110,3 +110,17 @@ The repository source and public key are administrator-managed. To detach the ar
 On systems that support [Landlock](https://docs.kernel.org/userspace-api/landlock.html), set `DIAG_LANDLOCK=required` in the agent environment to deny execution, write opens, file creation and removal on all agent threads. The agent also handles cross-directory references on ABI 2 and later and truncation on ABI 3 and later. This mode fails startup if enforcement fails. Existing open descriptors, including the logging stream, remain usable. The policy leaves read access to existing filesystem permissions, the diagnostic allowlist and any host security profile.
 
 The default is `off` for older kernels. Seccomp remains mandatory in either case. Check `get_capabilities.landlock` after restart. The collector runs separately from this policy.
+
+## Ansible deployment
+
+The [playbook](../deploy/ansible/site.yml) targets the inventory group `diagnosis_hosts`. Use a controller with ansible-core 2.21 and Debian or Ubuntu hosts with a compatible Python interpreter. Use the offline installer directly on legacy hosts where Python is too old.
+
+Place the verified `diagnosis-offline.sh` and matching DEBs in a private controller directory. Set `diagnosis_previous_dir` to a directory of verified rollback packages before upgrading. The role rejects downgrades and partially installed packages. Check mode reports planned changes without running the installer. Existing services keep their local configuration. The role does not fetch client tokens.
+
+```sh
+ansible-playbook -i inventory deploy/ansible/site.yml --check -e diagnosis_release_dir=/srv/diagnosis/current
+ansible-playbook -i inventory deploy/ansible/site.yml -e diagnosis_release_dir=/srv/diagnosis/current -e diagnosis_previous_dir=/srv/diagnosis/previous
+ansible-playbook -i inventory deploy/ansible/site.yml -e diagnosis_state=absent
+```
+
+The last command removes the package from the selected hosts. Use `--limit` to restrict the inventory. Run `sh deploy/ansible/test.sh` from the repository root after building the release to check installation and removal in an offline Debian 12 container. This test uses the community.docker connection plugin.

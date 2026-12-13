@@ -1,0 +1,5 @@
+---
+diagnosis_state: present
+diagnosis_version: "0.10.0"
+diagnosis_release_dir: "{{ playbook_dir }}/../../dist/release"
+diagnosis_previous_dir: "{{ diagnosis_release_dir }}"

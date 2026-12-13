@@ -1,0 +1,47 @@
+---
+- name: Report planned installation
+  ansible.builtin.debug:
+    msg: "Would install {{ diagnosis_version }} for {{ diagnosis_target }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Install using the verified offline installer
+  when: not ansible_check_mode
+  block:
+    - name: Create a private staging directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: diagnosis-
+      register: diagnosis_stage
+
+    - name: Copy locally verified installer and package
+      ansible.builtin.copy:
+        src: "{{ diagnosis_release_dir }}/{{ item }}"
+        dest: "{{ diagnosis_stage.path }}/{{ item }}"
+        mode: "0600"
+      loop:
+        - diagnosis-offline.sh
+        - "agent-diagnostic_{{ diagnosis_version }}-1+{{ diagnosis_target }}_{{ diagnosis_arch.stdout }}.deb"
+
+    - name: Supply verified rollback package for upgrades
+      ansible.builtin.copy:
+        src: "{{ diagnosis_previous_dir }}/agent-diagnostic_{{ diagnosis_installed }}_{{ diagnosis_arch.stdout }}.deb"
+        dest: "{{ diagnosis_stage.path }}/previous.deb"
+        mode: "0600"
+      when: diagnosis_installed | length > 0
+
+    - name: Run package checks and install
+      ansible.builtin.command:
+        argv: "{{ ['sh', './diagnosis-offline.sh'] + (['--upgrade', './previous.deb'] if diagnosis_installed else ['--install']) }}"
+        chdir: "{{ diagnosis_stage.path }}"
+      changed_when: true
+
+    - name: Verify installed package
+      ansible.builtin.command: /usr/lib/diagnosis/admin --verify
+      changed_when: false
+  always:
+    - name: Remove temporary release files
+      ansible.builtin.file:
+        path: "{{ diagnosis_stage.path }}"
+        state: absent
+      when: diagnosis_stage.path is defined
