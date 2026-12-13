@@ -16,11 +16,11 @@ account() {
 }
 if [ ! -f "$state/utilities.sum" ]; then pin_utilities; fi
 account diagnosis-status
-if $legacy; then account agent-diagnostic; fi
+if $static_user; then account agent-diagnostic; fi
 if ! present "$conf"; then
     mkdir "$conf"
     touch "$state/config"
-    if $legacy; then chgrp agent-diagnostic "$conf"; chmod 0750 "$conf"; fi
+    if $static_user; then chgrp agent-diagnostic "$conf"; chmod 0750 "$conf"; fi
 fi
 trusted "$conf"
 for key in client.key keys.txt; do
@@ -37,7 +37,7 @@ if ! present "$conf/keys.txt"; then
     hash=$(tr -d '\n' < "$conf/client.key" | sha256sum | cut -d' ' -f1)
     printf 'sha256:%s\n' "$hash" > "$conf/keys.txt"
     record "$conf/keys.txt" keys
-    if $legacy; then chgrp agent-diagnostic "$conf/keys.txt"; chmod 0640 "$conf/keys.txt"; fi
+    if $static_user; then chgrp agent-diagnostic "$conf/keys.txt"; chmod 0640 "$conf/keys.txt"; fi
 fi
 template() {
     if present "$2"; then
@@ -46,6 +46,9 @@ template() {
     install -m "$3" "$lib/$1" "$2"
     record "$2" "$1"
 }
+if [ "@RELEASE@" = 16.04 ] && [ -d /run/systemd/system ]; then
+    systemd-tmpfiles --create /usr/lib/tmpfiles.d/diagnosis.conf
+fi
 if [ "${DIAG_NO_START:-0}" = 1 ] && [ -z "${2:-}" ]; then
     if $legacy; then
         if upstart || [ -x /sbin/initctl ]; then

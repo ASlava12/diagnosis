@@ -7,11 +7,12 @@ from pathlib import Path
 import re
 import tarfile
 from sbom import write_sbom
+from targets import SUITES, architectures, unit
 
 dist = Path('dist')
 out = dist / 'release'
 out.mkdir(parents=True, exist_ok=True)
-version = os.environ.get('VERSION', '0.9.0').removeprefix('v')
+version = os.environ.get('VERSION', '0.10.0').removeprefix('v')
 if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
     raise ValueError('expected version x.y.z')
 epoch = int(os.environ.get('SOURCE_DATE_EPOCH', '0'))
@@ -44,8 +45,10 @@ def member(name, data):
     assert len(header) == 60
     return header.encode() + data + (b'\n' if len(data) % 2 else b'')
 
-def package(release, arch, binaries):
-    legacy = release == '12.04'
+def package(target, arch, binaries):
+    release = target.removeprefix('ubuntu')
+    legacy = target in ('ubuntu12.04', 'ubuntu14.04')
+    label = target.replace('ubuntu', 'Ubuntu ').replace('debian', 'Debian ')
     files = {f'usr/lib/diagnosis/{name}': (data, 0o755) for name, data in binaries.items()}
     for doc in [Path('README.md'), *Path('docs').glob('*.md')]:
         files['usr/share/doc/agent-diagnostic/'+str(doc)] = (doc.read_bytes(), 0o644)
@@ -59,14 +62,16 @@ def package(release, arch, binaries):
                 files['usr/share/diagnosis/security/'+p.name] = (p.read_bytes(),0o644)
         policy = Path('deploy/security/policy').read_text().replace('@COMMON@',Path('deploy/deb/common').read_text()).replace('@RELEASE@',release)
         files['usr/lib/diagnosis/policy'] = (policy.encode(),0o755)
+        if target == 'ubuntu16.04':
+            files['usr/lib/tmpfiles.d/diagnosis.conf'] = (Path('deploy/deb/tmpfiles.conf').read_bytes(), 0o644)
         for p in Path('deploy/systemd').iterdir():
             if p.suffix in ('.service', '.timer'):
-                files[('usr/' if release=='26.04' else '')+'lib/systemd/system/'+p.name] = (p.read_bytes().replace(b'/usr/local/bin/',b'/usr/lib/diagnosis/'),0o644)
+                files[('usr/' if target in ('ubuntu24.04', 'ubuntu26.04', 'debian13') else '')+'lib/systemd/system/'+p.name] = (unit(target, p),0o644)
         files['usr/share/doc/agent-diagnostic/devices.conf.example'] = (Path('deploy/systemd/devices.conf.example').read_bytes().replace(b'/usr/local/bin/', b'/usr/lib/diagnosis/'),0o644)
     files['usr/lib/diagnosis/admin'] = (admin.encode(),0o755)
     manifest = ''.join(f'{hashlib.sha256(data).hexdigest()}  /{name}\n' for name,(data,_) in sorted(files.items()) if not name.startswith("usr/share/doc/"))
     files['usr/lib/diagnosis/manifest.sha256'] = (manifest.encode(),0o644)
-    ver = f'{version}-1+ubuntu{release}'
+    ver = f'{version}-1+{target}'
     control = f"""Package: agent-diagnostic
 Version: {ver}
 Architecture: {arch}
@@ -75,7 +80,7 @@ Priority: optional
 Maintainer: Diagnosis maintainers <noreply@users.noreply.github.com>
 Installed-Size: {sum(len(b) for b, _ in files.values()) // 1024 + 16}
 Depends: coreutils, passwd, diffutils, util-linux
-Description: Read-only diagnostic MCP service for Ubuntu {release}
+Description: Read-only diagnostic MCP service for {label}
  Static Go daemon with mandatory Linux seccomp filtering on all threads.
 """
     metadata = {'control': (control.encode(), 0o644)}
@@ -121,7 +126,7 @@ def standalone():
         discard.append(f'discard /{name} {key}')
     for hook in ['preinst','postinst','prerm','postrm']:
         script=script.replace('@'+hook.upper()+'@',Path('deploy/deb',hook).read_text())
-    script=script.replace('@COMMON@',common).replace('@PATHS@',' '.join(files)).replace('@COPY@','\n'.join(copy)).replace('@DISCARD@','\n'.join(discard))
+    script=script.replace('@COMMON@',common).replace('@RELEASE@','systemd').replace('@PATHS@',' '.join(files)).replace('@COPY@','\n'.join(copy)).replace('@DISCARD@','\n'.join(discard))
     script=script.replace('"/lib/systemd/system/$unit"','"/etc/systemd/system/$unit"')
     path=out/'install-diagnosis.sh'
     path.write_text(script)
@@ -139,10 +144,9 @@ for arch in ('amd64','arm64'):
         dest.write_bytes(binaries[name])
         dest.chmod(0o755)
         products.append(dest)
-    for release in ('12.04','22.04','26.04'):
-        if release=='12.04' and arch!='amd64':
-            continue
-        package(release,arch,binaries)
+    for target in SUITES:
+        if arch in architectures(target):
+            package(target, arch, binaries)
 inventory = out/'diagnosis.cdx.json'
 write_sbom(inventory, [p for p in products if '-linux-' in p.name], version)
 products.append(inventory)

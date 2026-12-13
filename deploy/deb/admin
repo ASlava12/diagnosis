@@ -16,7 +16,8 @@ stable() {
     sleep 2
     running || return 1
     if [ -d /run/systemd/system ]; then
-        [ "$(systemctl show -p NRestarts --value "$unit")" = 0 ]
+        restarts=$(systemctl show -p NRestarts "$unit") || return 1
+        case "$restarts" in ""|NRestarts=0) ;; *) return 1 ;; esac
     fi
 }
 verify() {
@@ -57,7 +58,7 @@ case "${1:-}" in
  --dry-run) preview ;;
  --check-removed)
     found=0
-    for p in "$pins" "$state" "$lib" "$conf" /usr/local/bin/agent-diagnostic /usr/local/bin/diagnosis-smart /usr/local/sbin/uninstall-diagnosis /etc/init/agent-diagnostic.conf /etc/init.d/agent-diagnostic /etc/cron.d/diagnosis /run/diagnosis /run/diagnosis-* /etc/sysusers.d/diagnosis.conf /etc/systemd/system/diagnosis-* /etc/systemd/system/agent-diagnostic.service* /etc/systemd/system/*.wants/diagnosis-*.timer /etc/systemd/system/*.wants/agent-diagnostic.service /lib/systemd/system/agent-diagnostic.service /lib/systemd/system/diagnosis-*; do
+    for p in "$pins" "$state" "$lib" "$conf" /usr/local/bin/agent-diagnostic /usr/local/bin/diagnosis-smart /usr/local/sbin/uninstall-diagnosis /etc/init/agent-diagnostic.conf /etc/init.d/agent-diagnostic /etc/cron.d/diagnosis /run/diagnosis /run/diagnosis-* /etc/sysusers.d/diagnosis.conf /usr/lib/tmpfiles.d/diagnosis.conf /etc/systemd/system/diagnosis-* /etc/systemd/system/agent-diagnostic.service* /etc/systemd/system/*.wants/diagnosis-*.timer /etc/systemd/system/*.wants/agent-diagnostic.service /lib/systemd/system/agent-diagnostic.service /lib/systemd/system/diagnosis-*; do
         if present "$p"; then echo "review $p"; found=1; fi
     done
     for user in agent-diagnostic diagnosis-status; do

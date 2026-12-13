@@ -1,4 +1,4 @@
-policy_module(diagnosis, 0.9.0)
+policy_module(diagnosis, 0.10.0)
 
 type diagnosis_agent_t;
 type diagnosis_agent_exec_t;

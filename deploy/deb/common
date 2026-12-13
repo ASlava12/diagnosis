@@ -4,7 +4,9 @@ state=/var/lib/diagnosis-installer
 conf=/etc/agent-diagnostic
 lib=/usr/lib/diagnosis
 legacy=false
-[ "@RELEASE@" != 12.04 ] || legacy=true
+case "@RELEASE@" in 12.04|14.04) legacy=true ;; esac
+static_user=$legacy
+case "@RELEASE@" in 16.04|18.04|20.04|debian11) static_user=true ;; esac
 present() { [ -e "$1" ] || [ -L "$1" ]; }
 absent() { if present "$1"; then echo "Diagnosis refuses to replace $1" >&2; exit 1; fi; }
 trusted() {

@@ -26,7 +26,7 @@ import (
 	"github.com/ASlava12/diagnosis/internal/mcpserver"
 )
 
-var version = "0.9.0"
+var version = "0.10.0"
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))

@@ -2,9 +2,13 @@
 set -eu
 release=$1
 arch=$2
-set -- dist/release/agent-diagnostic_*ubuntu"${release}_${arch}".deb
+case "$release" in
+    debian*) image="debian:${release#debian}-slim"; target=$release ;;
+    *) image="ubuntu:$release"; target=ubuntu$release ;;
+esac
+set -- dist/release/agent-diagnostic_*+"${target}_${arch}".deb
 test "$#" = 1
-docker run -e DIAG_TEST_START --platform "linux/$arch" --network none --rm -i "ubuntu:$release" sh -ec '
+docker run -e DIAG_TEST_START --platform "linux/$arch" --network none --rm -i "$image" sh -ec '
 cat >/tmp/agent.deb
 admin=/tmp/diagnosis-admin
 dpkg-deb --fsys-tarfile /tmp/agent.deb | tar -xOf - ./usr/lib/diagnosis/admin > "$admin"
@@ -18,15 +22,28 @@ test -f /etc/diagnosis-utilities.sha256
 "$admin" --dry-run
 test -x /usr/lib/diagnosis/agent-diagnostic
 test -x /usr/lib/diagnosis/diagnosis-smart
+agent=/usr/lib/diagnosis/agent-diagnostic
+test "$("$agent" --version)" = "$(dpkg-query -W -f="\${Version}" agent-diagnostic | cut -d- -f1)"
+export DIAGNOSTIC_API_KEYS_FILE=/etc/agent-diagnostic/keys.txt
+if getent passwd agent-diagnostic >/dev/null; then
+    start-stop-daemon --start --chuid agent-diagnostic --exec "$agent" -- --check-config
+else
+    "$agent" --check-config
+fi
 test "$(stat -c %a /etc/agent-diagnostic/client.key)" = 600
 hash=$(tr -d "\n" </etc/agent-diagnostic/client.key | sha256sum | cut -d" " -f1)
 test "$(cat /etc/agent-diagnostic/keys.txt)" = "sha256:$hash"
 dpkg -i /tmp/agent.deb
 test "$(cat /etc/agent-diagnostic/keys.txt)" = "sha256:$hash"
-if [ -e /etc/init/agent-diagnostic.conf ]; then
+if [ -e /etc/init/agent-diagnostic.conf ] || [ -e /etc/init.d/agent-diagnostic ]; then
     getent passwd agent-diagnostic >/dev/null
 else
-    test -f /lib/systemd/system/agent-diagnostic.service
+    unit=/lib/systemd/system/agent-diagnostic.service
+    test -f "$unit"
+    if grep -q "^User=agent-diagnostic" "$unit"; then
+        test "$(stat -c %G:%a /etc/agent-diagnostic/keys.txt)" = agent-diagnostic:640
+        test "$(stat -c %G:%a /etc/agent-diagnostic)" = agent-diagnostic:750
+    fi
 fi
 if [ "${DIAG_TEST_START:-}" = 1 ]; then
     DIAGNOSTIC_API_KEYS_FILE=/etc/agent-diagnostic/keys.txt /usr/lib/diagnosis/agent-diagnostic &
@@ -38,7 +55,7 @@ if [ "${DIAG_TEST_START:-}" = 1 ]; then
     wait "$pid"
 fi
 for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
-    mkdir "$dir"
+    mkdir -p "$dir"
     touch "$dir/.smart-tmp"
 done
 touch /run/diagnosis/smart.json /run/diagnosis-status/status.json /run/diagnosis-docker/status.json

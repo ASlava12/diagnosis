@@ -2,13 +2,18 @@
 
 Get a matching package and SHA256SUMS from the same [release](https://github.com/ASlava12/diagnosis/releases). On an untagged build use the diagnosis-linux artifact from GitHub Actions. Verify downloads on the workstation before installing.
 
-| Ubuntu | Architectures | Service manager |
+| Distribution | Architectures | Service manager |
 | --- | --- | --- |
-| 12.04 | amd64 | Upstart or SysVinit with optional cron |
-| 22.04 | amd64, arm64 | systemd |
-| 26.04 | amd64, arm64 | systemd |
+| Ubuntu 12.04 | amd64 | Upstart or SysVinit with optional cron |
+| Ubuntu 14.04 | amd64, arm64 | Upstart or SysVinit with optional cron |
+| Ubuntu 16.04, 18.04, 20.04 and Debian 11 | amd64, arm64 | systemd with a static service account |
+| Ubuntu 22.04, 24.04, 26.04 and Debian 12, 13 | amd64, arm64 | systemd with DynamicUser and LoadCredential |
 
-The 12.04 package sets `DIAG_SANDBOX=legacy` explicitly. Static Go builds apply the same BPF filter through prctl on every thread. Contemporary installations default to TSYNC. Both paths fail closed and probe the execution and write restrictions before listening. The legacy kernel needs seccomp filter and no_new_privs support. Test coverage includes Ubuntu 3.2.0-150-generic with Upstart 1.5 in offline QEMU. Run `bash deploy/deb/test-precise-vm.sh` after building the release to reproduce it. This does not establish support for every 3.2 build.
+The matrix contains 21 DEBs. Container tests exercise installation and removal on distribution userspace with a shared kernel. Only the Precise test boots the original Ubuntu kernel. For Proxmox VE 7, 8 and 9 select the underlying Debian 11, 12 or 13 package respectively. Native Proxmox hosts have not been tested.
+
+On Ubuntu 16.04 tmpfiles creates the snapshot directories. Older systemd versions provide fewer unit restrictions. The agent still requires the built-in seccomp filter.
+
+The 12.04 and 14.04 packages set `DIAG_SANDBOX=legacy` explicitly. Static Go builds apply the same BPF filter through prctl on every thread. Contemporary installations default to TSYNC. Both paths fail closed and probe the execution and write restrictions before listening. The legacy kernel needs seccomp filter and no_new_privs support. Test coverage includes Ubuntu 3.2.0-150-generic with Upstart 1.5 in offline QEMU. Run `bash deploy/deb/test-precise-vm.sh` after building the release to reproduce it. This does not establish support for every 3.2 build.
 
 On a legacy host the package uses Upstart when available, otherwise a SysV script. If /etc/cron.d exists, cron runs status every two minutes and hardware sampling every fifteen minutes. Collectors run as diagnosis-status. The cron wrapper uses a fixed initctl listing for Upstart. Legacy collection grants no raw disk access. Ensure any pre-existing credential directory and keys.txt permit the agent-diagnostic account to traverse and read them. The installer preserves existing permissions.
 
@@ -52,7 +57,7 @@ Download SHA256SUMS, SHA256SUMS.sigstore.json and the required files from the sa
 
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity https://github.com/ASlava12/diagnosis/.github/workflows/release.yml@refs/tags/v0.9.0 \
+  --certificate-identity https://github.com/ASlava12/diagnosis/.github/workflows/release.yml@refs/tags/v0.10.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
@@ -60,7 +65,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 The administrative script runs locally as root. No lifecycle operation is reachable from MCP. Examples for a verified package on Jammy amd64 follow.
 
 ```sh
-deb=./agent-diagnostic_0.9.0-1+ubuntu22.04_amd64.deb
+deb=./agent-diagnostic_0.10.0-1+ubuntu22.04_amd64.deb
 sudo sh diagnosis-admin.sh --preflight "$deb"
 sudo env DIAG_NO_START=1 dpkg -i "$deb"
 sudo sh diagnosis-admin.sh --verify
@@ -75,7 +80,7 @@ For systemd standalone installations use `sudo sh install-diagnosis.sh --preflig
 
 ## APT archive
 
-The signed archive is published on the apt branch. Check the key fingerprint before installing it and scope trust to this repository. For Ubuntu 22.04 use jammy. For 26.04 substitute resolute.
+The signed archive is published on the apt branch. Check the key fingerprint before installing it and scope trust to this repository. Use the suite matching the distribution. Ubuntu suites in release order are precise, trusty, xenial, bionic, focal, jammy, noble and resolute. Debian suites are bullseye, bookworm and trixie. Check that the release is published for the suite before enabling it.
 
 ```sh
 base=https://raw.githubusercontent.com/ASlava12/diagnosis/apt

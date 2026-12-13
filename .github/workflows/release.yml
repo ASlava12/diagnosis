@@ -62,9 +62,9 @@ jobs:
             -v "$PWD/dist/release/agent-diagnostic-linux-amd64:/agent:ro" \
             -v "$PWD/deploy/test-soak.py:/soak.py:ro" -e IDLE=30 -e DURATION=30 \
             python:3.13-slim-bookworm python /soak.py
-      - name: Exercise Ubuntu installation, upgrade and removal
+      - name: Exercise Ubuntu and Debian installation, upgrade and removal
         run: |
-          for release in 12.04 22.04 26.04; do
+          for release in 12.04 14.04 16.04 18.04 20.04 22.04 24.04 26.04 debian11 debian12 debian13; do
             DIAG_TEST_START=1 sh deploy/deb/test.sh "$release" amd64
           done
           sh deploy/deb/test-standalone.sh amd64

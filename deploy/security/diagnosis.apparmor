@@ -5,6 +5,7 @@ profile diagnosis_agent flags=(attach_disconnected,mediate_deleted) {
   network inet stream,
   network inet6 stream,
   /{usr/lib/diagnosis,usr/local/bin}/agent-diagnostic mr,
+  /etc/agent-diagnostic/keys.txt r,
   /run/credentials/agent-diagnostic.service/keys.txt r,
   /run/diagnosis{,-status,-docker}/ r,
   /run/diagnosis/smart.json r,

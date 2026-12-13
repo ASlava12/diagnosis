@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tarfile
 import time
+from targets import SUITES, architectures
 
 
 def control(deb):
@@ -30,7 +31,7 @@ def index(root, source, release, suite, architectures, key):
     dist = root / 'dists' / suite
     entries = []
     for arch in architectures:
-        deb, = source.glob(f'agent-diagnostic_*ubuntu{release}_{arch}.deb')
+        deb, = source.glob(f'agent-diagnostic_*+{release}_{arch}.deb')
         filename = 'pool/' + deb.name
         target = root / filename
         target.parent.mkdir(exist_ok=True, parents=True)
@@ -57,7 +58,7 @@ parser.add_argument('source', type=Path)
 parser.add_argument('root', type=Path)
 parser.add_argument('--key')
 opts = parser.parse_args()
-for version, codename in [('12.04', 'precise'), ('22.04', 'jammy'), ('26.04', 'resolute')]:
-    index(opts.root, opts.source, version, codename, ['amd64'] if version == '12.04' else ['amd64','arm64'], opts.key)
+for target, codename in SUITES.items():
+    index(opts.root, opts.source, target, codename, architectures(target), opts.key)
 if opts.key:
     (opts.root/'diagnosis.gpg').write_bytes(subprocess.check_output(['gpg','--export',opts.key]))
