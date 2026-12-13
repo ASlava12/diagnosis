@@ -10,6 +10,24 @@ Call `discover_metrics` with an empty object, then pass an exact name to `get_me
 {"name":"get_service_status","args":{"name":"agent-diagnostic.service"}}
 ```
 
+## Diagnostic scenarios
+
+Call `diagnose_host` in Full mode. For example, to review memory pressure, use
+
+```json
+{"scenario":"memory_pressure","detail":"detailed","limit":5}
+```
+
+In Compact mode pass this object to `get_metrics`
+
+```json
+{"name":"diagnose_host","args":{"scenario":"memory_pressure","only_problems":true}}
+```
+
+The default is `general_check`. Other scenarios are `slow_server`, `high_cpu`, `memory_pressure`, `disk_full`, `disk_latency`, `network_degradation`, `hardware_health` and `container_problems`. Linux-only keys exclude the container scenario. The agent chooses fixed sources for each scenario. The high CPU check compares five-minute load with online logical CPUs. Load includes tasks waiting for I/O. Inspect CPU pressure and sampled process usage before attributing load to CPU contention.
+
+Both `diagnose_host` and `get_health_summary` accept `detail`, `limit` and `only_problems`. Summary shows findings and unknown checks. Normal adds check states and the scenario's aggregate evidence. Detailed includes sample rows. The limit applies per table and to findings, from 1 to 50, default 10, subject to the server's item limit. Calling `get_health_summary` without options preserves its original response. Set `only_problems` to true to omit healthy checks and supplemental metrics. Missing checks stay visible. Supplemental metric names in `unavailable` do not affect the severity of evaluated checks. Historical totals such as retransmissions or lifetime disk latency cannot establish a current incident on their own.
+
 ## Host capabilities
 
 Call `get_capabilities` directly or through `get_metrics` in compact mode. It reports the kernel, release, PID 1, detected cgroup hierarchy, available metrics, configured sandbox, visible process status fields and actual security labels. Absent fields are unknown. Older kernels may omit NoNewPrivs or Seccomp in procfs. A loaded module alone does not establish that it confines this process.

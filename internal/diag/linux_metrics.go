@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -240,10 +241,21 @@ func pct(used, total uint64) float64 {
 }
 
 func (s *Service) health(ctx context.Context) (any, error) {
+	return s.healthFor(ctx, scenario{})
+}
+
+func (s *Service) healthFor(ctx context.Context, plan scenario) (any, error) {
+	include := func(name string) bool {
+		kind, _, _ := strings.Cut(name, " ")
+		return plan.components == nil || slices.Contains(plan.components, kind)
+	}
 	checks := map[string]string{}
 	issues := []result{}
 	worst := 0
 	record := func(name string, level int, detail string) {
+		if !include(name) {
+			return
+		}
 		if strings.HasPrefix(name, "smart ") {
 			delete(checks, "smart")
 		}
@@ -264,6 +276,9 @@ func (s *Service) health(ctx context.Context) (any, error) {
 		psi = 20
 	}
 	usage := func(name string, v float64) {
+		if !include(name) {
+			return
+		}
 		level := 1
 		if v >= warn {
 			level = 2
@@ -277,71 +292,114 @@ func (s *Service) health(ctx context.Context) (any, error) {
 		}
 	}
 	for _, k := range []string{"memory", "filesystems", "smart", "raid", "pressure", "temperature", "systemd", "docker"} {
-		checks[k] = "unknown"
+		if include(k) {
+			checks[k] = "unknown"
+		}
 	}
 	if s.LinuxOnly {
 		delete(checks, "docker")
 	}
-	mem, _ := s.Memory(ctx)
-	m := mem.(result)
-	if m["total_bytes"].(uint64) > 0 && m["raw"].(map[string]string)["MemAvailable"] != "" {
-		usage("memory", m["used_percent"].(float64))
-	}
-	if raw, err := s.DiskUsage(ctx, nil); err == nil {
-		for _, r := range raw.(result)["filesystems"].([]result) {
-			mount := r["mount"].(string)
-			if total := r["total_bytes"].(uint64); total > 0 {
-				usage("space "+mount, pct(r["used_bytes"].(uint64), total))
-				delete(checks, "filesystems")
+	if slices.Contains(plan.components, "load") {
+		checks["load"] = "unknown"
+		raw, _ := s.Load(ctx)
+		load := raw.(result)
+		n := load["cpu_count"].(int)
+		if avg, ok := load["load5"].(float64); ok && n > 0 {
+			level := 1
+			if avg > float64(n) {
+				level = 2
 			}
-			if total := r["inodes"].(uint64); total > 0 {
-				usage("inodes "+mount, pct(total-min(total, r["free_inodes"].(uint64)), total))
-			}
-		}
-	}
-	if arrays, ok := s.raid()["arrays"].([]result); ok {
-		level := 1
-		for _, a := range arrays {
-			if a["degraded"] == true || a["state"] != "active" {
-				level = 3
+			record("load", level, "five-minute load exceeds online CPU count; includes I/O waits")
+			if level == 2 {
+				issues[len(issues)-1]["evidence"] = result{"load5": avg, "online_cpus": n}
 			}
 		}
-		record("raid", level, "degraded or inactive array")
 	}
-	if p := s.pressure(); len(p) > 0 {
-		level := 1
-		for _, v := range p {
-			if some, ok := v.(result)["some"].(result); ok {
-				if x, _ := some["avg60"].(float64); x >= psi {
-					level = 2
+	if slices.Contains(plan.components, "conntrack") {
+		checks["conntrack"] = "unknown"
+	}
+	if include("memory") {
+		mem, _ := s.Memory(ctx)
+		m := mem.(result)
+		if m["total_bytes"].(uint64) > 0 && m["raw"].(map[string]string)["MemAvailable"] != "" {
+			usage("memory", m["used_percent"].(float64))
+		}
+	}
+	if include("filesystems") {
+		if raw, err := s.DiskUsage(ctx, nil); err == nil {
+			for _, r := range raw.(result)["filesystems"].([]result) {
+				mount := r["mount"].(string)
+				if total := r["total_bytes"].(uint64); total > 0 {
+					usage("space "+mount, pct(r["used_bytes"].(uint64), total))
+					delete(checks, "filesystems")
+				}
+				if total := r["inodes"].(uint64); total > 0 {
+					usage("inodes "+mount, pct(total-min(total, r["free_inodes"].(uint64)), total))
 				}
 			}
 		}
-		record("pressure", level, fmt.Sprintf("PSI some avg60 >= %.0f%%", psi))
 	}
-	if t, err := s.Temperatures(ctx); err == nil {
-		level := 0
-		for _, v := range t.(result)["temps"].([]result) {
-			crit, _ := v["crit"].(float64)
-			if crit > 0 {
-				level = max(level, 1)
-				if v["celsius"].(float64) >= crit {
+	if include("raid") {
+		if arrays, ok := s.raid()["arrays"].([]result); ok {
+			level := 1
+			for _, a := range arrays {
+				if a["degraded"] == true || a["state"] != "active" {
 					level = 3
 				}
 			}
-		}
-		record("temperature", level, "sensor reached its critical threshold")
-	}
-	if data := s.oomEvents(); data != nil {
-		if delta, ok := data["oom_kills_delta"].(uint64); ok && delta > 0 {
-			record("oom", 3, "recent out-of-memory kills")
-			issues[len(issues)-1]["evidence"] = data
+			record("raid", level, "degraded or inactive array")
 		}
 	}
-	if data := s.conntrack(); data != nil {
-		usage("conntrack", data["used_percent"].(float64))
+	if include("pressure") {
+		if p := s.pressure(); len(p) > 0 {
+			level := 0
+			for resource, v := range p {
+				if plan.pressure != "" && resource != plan.pressure {
+					continue
+				}
+				if some, ok := v.(result)["some"].(result); ok {
+					if x, ok := some["avg60"].(float64); ok {
+						level = max(level, 1)
+						if x >= psi {
+							level = 2
+						}
+					}
+				}
+			}
+			record("pressure", level, fmt.Sprintf("PSI some avg60 >= %.0f%%", psi))
+		}
 	}
-	s.cachedHealth(record)
+	if include("temperature") {
+		if t, err := s.Temperatures(ctx); err == nil {
+			level := 0
+			for _, v := range t.(result)["temps"].([]result) {
+				crit, _ := v["crit"].(float64)
+				if crit > 0 {
+					level = max(level, 1)
+					if v["celsius"].(float64) >= crit {
+						level = 3
+					}
+				}
+			}
+			record("temperature", level, "sensor reached its critical threshold")
+		}
+	}
+	if include("oom") {
+		if data := s.oomEvents(); data != nil {
+			if delta, ok := data["oom_kills_delta"].(uint64); ok && delta > 0 {
+				record("oom", 3, "recent out-of-memory kills")
+				issues[len(issues)-1]["evidence"] = data
+			}
+		}
+	}
+	if include("conntrack") {
+		if data := s.conntrack(); data != nil {
+			usage("conntrack", data["used_percent"].(float64))
+		}
+	}
+	if include("smart") || include("docker") || include("systemd") {
+		s.cachedHealth(record, include)
+	}
 	overall := []string{"unknown", "ok", "warning", "critical"}[worst]
 	if worst == 1 {
 		for _, v := range checks {

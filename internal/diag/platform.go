@@ -87,32 +87,36 @@ func (s *Service) platformTools() map[string]handler {
 	return out
 }
 
-func (s *Service) cachedHealth(record func(string, int, string)) {
-	if fn := s.optionalTools()["get_disk_smart"]; fn != nil {
-		raw, _ := fn(context.Background(), nil)
-		b, _ := json.Marshal(raw)
-		var d struct{ Disks []snapshot.Disk }
-		if json.Unmarshal(b, &d) == nil {
-			for _, disk := range d.Disks {
-				level := map[string]int{"failed": 3, "warning": 2, "passed": 1}[disk.Health]
-				record("smart "+disk.Device, level, disk.Health)
+func (s *Service) cachedHealth(record func(string, int, string), include func(string) bool) {
+	if include("smart") {
+		if fn := s.optionalTools()["get_disk_smart"]; fn != nil {
+			raw, _ := fn(context.Background(), nil)
+			b, _ := json.Marshal(raw)
+			var d struct{ Disks []snapshot.Disk }
+			if json.Unmarshal(b, &d) == nil {
+				for _, disk := range d.Disks {
+					level := map[string]int{"failed": 3, "warning": 2, "passed": 1}[disk.Health]
+					record("smart "+disk.Device, level, disk.Health)
+				}
 			}
 		}
 	}
-	if st := s.status(snapshot.StatusFile); len(st.Units) > 0 && (st.Manager == "" || st.Manager == "systemd") && s.installed(snapshot.Systemctl) {
-		failed := false
-		for _, u := range st.Units {
-			if u.State == "failed" {
-				failed = true
+	if include("systemd") {
+		if st := s.status(snapshot.StatusFile); len(st.Units) > 0 && (st.Manager == "" || st.Manager == "systemd") && s.installed(snapshot.Systemctl) {
+			failed := false
+			for _, u := range st.Units {
+				if u.State == "failed" {
+					failed = true
+				}
+			}
+			if failed {
+				record("systemd", 2, "failed units present")
+			} else {
+				record("systemd", 1, "")
 			}
 		}
-		if failed {
-			record("systemd", 2, "failed units present")
-		} else {
-			record("systemd", 1, "")
-		}
 	}
-	if s.LinuxOnly {
+	if s.LinuxOnly || !include("docker") {
 		return
 	}
 	if st := s.status(snapshot.DockerFile); len(st.Containers) > 0 {

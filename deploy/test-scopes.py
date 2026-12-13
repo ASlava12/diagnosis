@@ -71,6 +71,12 @@ def check(stack, mode, transport, index):
     assert ("list_containers" in names) == (index == 0)
     health = call("get_health_summary")["result"]["structuredContent"]
     assert ("docker" in health["checks"]) == (index == 0)
+    if "diagnose_host" in names:
+        args = dict(scenario="container_problems", detail="detailed")
+        report = (call("diagnose_host", **args) if mode == "full"
+                  else call("get_metrics", name="diagnose_host", args=args))
+        assert ("fixture" in json.dumps(report)) == (index == 0)
+        assert bool(report["result"].get("isError")) == bool(index)
     direct = call("list_containers") if mode == "full" else call("get_metrics", name="list_containers")
     for result in (direct, call("code_mode", steps=[dict(call="list_containers")])):
         failed = "error" in result or result["result"].get("isError", False)

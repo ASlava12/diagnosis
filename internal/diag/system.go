@@ -139,17 +139,14 @@ func (s *Service) Uptime(ctx context.Context) (any, error) {
 }
 
 func (s *Service) cpuCount(ctx context.Context) int {
-	cpu := filepath.Join(s.BaseProc, "cpu")
-	entries, err := s.FS.ReadDir(cpu)
-	if err != nil {
-		return 0
-	}
 	n := 0
-	for _, e := range entries {
-		if strings.HasPrefix(e, "cpu") && len(e) > 3 {
-			if _, err := strconv.Atoi(e[3:]); err == nil {
-				n++
-			}
+	for line := range strings.SplitSeq(s.proc("stat"), "\n") {
+		if !strings.HasPrefix(line, "cpu") {
+			break
+		}
+		key, _, _ := strings.Cut(line, " ")
+		if _, err := strconv.ParseUint(key[3:], 10, 32); err == nil {
+			n++
 		}
 	}
 	return n

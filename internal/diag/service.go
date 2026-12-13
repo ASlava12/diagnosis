@@ -76,7 +76,8 @@ func simple(fn func(context.Context) (any, error)) handler {
 func (s *Service) registry() map[string]handler {
 	tools := map[string]handler{
 		"get_agent_status":    simple(s.agentStatus),
-		"get_health_summary":  simple(s.health),
+		"get_health_summary":  s.healthSummary,
+		"diagnose_host":       s.diagnose,
 		"get_disk_inodes":     s.inodes,
 		"list_processes":      s.ListProcesses,
 		"get_sysctl":          s.Sysctl,

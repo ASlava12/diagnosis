@@ -49,6 +49,16 @@ func NewServer(opts Options) *mcp.Server {
 			}
 			schema := emptyObject()
 			switch name {
+			case "get_health_summary", "diagnose_host":
+				props := map[string]any{
+					"detail":        map[string]any{"type": "string", "enum": []string{"summary", "normal", "detailed"}, "default": "normal"},
+					"only_problems": map[string]any{"type": "boolean", "description": "Show findings and unknown checks without healthy checks or extra metrics."},
+					"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 10, "description": "Maximum issues and rows per evidence table."},
+				}
+				if name == "diagnose_host" {
+					props["scenario"] = map[string]any{"type": "string", "enum": opts.Diag.Scenarios(), "default": "general_check"}
+				}
+				schema = objectSchema(props)
 			case "get_service_resources", "get_service_status", "get_service_restarts", "list_failed_services":
 				schema = objectSchema(map[string]any{"name": stringProp("Optional exact service name including .service")})
 			case "list_processes":
@@ -137,6 +147,7 @@ var descriptions = map[string]string{
 
 	"discover_metrics":    "List currently available diagnostic names for get_metrics or Code Mode.",
 	"get_metrics":         "Read a single available metric by name with optional arguments.",
+	"diagnose_host":       "Run a fixed read-only diagnostic scenario. Returns findings, evidence and missing checks.",
 	"get_health_summary":  "Check memory, storage, PSI, RAID, temperatures and service health. Unknown indicates missing evidence.",
 	"get_metrics_history": "Recent in-memory load, CPU, memory, swap and network counters. CPU -1 means no previous sample.",
 	"get_pressure":        "Linux PSI averages and cumulative stall time.",
