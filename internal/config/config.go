@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -46,6 +48,13 @@ type Config struct {
 
 // Load reads environment, including optional key file.
 func Load() (*Config, error) {
+	for _, key := range []string{"DIAG_HISTORY", "DIAG_STATELESS", "DIAG_DISABLE_LOCALHOST_PROTECTION"} {
+		if v := envStr(key, ""); v != "" {
+			if _, err := strconv.ParseBool(strings.ToLower(v)); err != nil {
+				return nil, fmt.Errorf("invalid boolean for %s", key)
+			}
+		}
+	}
 	cfg := &Config{
 		Warning: envInt64("DIAG_WARN_PERCENT", 90), Critical: envInt64("DIAG_CRITICAL_PERCENT", 97), PressureWarning: envInt64("DIAG_PSI_WARN_PERCENT", 20),
 		Mode: strings.ToLower(envStr("DIAG_MODE", "full")), History: envBool("DIAG_HISTORY", true),
@@ -73,13 +82,36 @@ func Load() (*Config, error) {
 		TLSClientCAFile:         envStr("DIAG_TLS_CLIENT_CA_FILE", ""),
 		TLSMinVersion:           envStr("DIAG_TLS_MIN_VERSION", "1.2"),
 	}
+	if _, port, e := net.SplitHostPort(cfg.Addr); e != nil || port == "" {
+		return nil, fmt.Errorf("invalid DIAG_ADDR")
+	} else if n, e := strconv.ParseUint(port, 10, 16); e != nil || n == 0 {
+		return nil, fmt.Errorf("invalid TCP port")
+	}
+	for _, p := range []string{cfg.Path, cfg.SSEPath} {
+		if !strings.HasPrefix(p, "/") || strings.ContainsAny(p, " {}?#\t\n%") || filepath.Clean(p) != p || p == "/healthz" || p == "/readyz" {
+			return nil, fmt.Errorf("invalid MCP or SSE endpoint")
+		}
+	}
+	if strings.EqualFold(cfg.Transport, "both") && cfg.Path == cfg.SSEPath {
+		return nil, fmt.Errorf("duplicate endpoints")
+	}
+	switch os.Getenv("DIAG_LANDLOCK") {
+	case "", "off", "required":
+	default:
+		return nil, fmt.Errorf("invalid DIAG_LANDLOCK")
+	}
+	switch os.Getenv("DIAG_SANDBOX") {
+	case "", "tsync", "legacy":
+	default:
+		return nil, fmt.Errorf("invalid DIAG_SANDBOX")
+	}
 	if cfg.Warning < 1 || cfg.Critical <= cfg.Warning || cfg.Critical > 100 || cfg.PressureWarning < 1 || cfg.PressureWarning > 100 {
 		return nil, fmt.Errorf("invalid diagnostic thresholds")
 	}
 	if cfg.Mode != "full" && cfg.Mode != "compact" {
 		return nil, fmt.Errorf("DIAG_MODE must be full or compact")
 	}
-	if cfg.MaxOutputBytes <= 0 || cfg.MaxRequestBodyBytes <= 0 || cfg.MaxConcurrentRequests <= 0 || cfg.MaxConcurrentStreams <= 0 || cfg.RequestTimeout <= 0 || cfg.MaxSteps <= 0 || cfg.MaxIterations <= 0 || cfg.MaxResultItems <= 0 || cfg.MaxJSONDepth <= 0 {
+	if cfg.MaxProcessScan <= 0 || cfg.MaxCPUSample <= 0 || cfg.SessionTimeout < 0 || cfg.MaxOutputBytes <= 0 || cfg.MaxRequestBodyBytes <= 0 || cfg.MaxConcurrentRequests <= 0 || cfg.MaxConcurrentStreams <= 0 || cfg.RequestTimeout <= 0 || cfg.MaxSteps <= 0 || cfg.MaxIterations <= 0 || cfg.MaxResultItems <= 0 || cfg.MaxJSONDepth <= 0 {
 		return nil, fmt.Errorf("diagnostic limits must be positive")
 	}
 	cfg.Transport = strings.ToLower(cfg.Transport)
@@ -125,7 +157,7 @@ func loadKeys() ([]string, error) {
 	for _, file := range files {
 		fileKeys, err := loadKeyFile(file)
 		if err != nil {
-			return nil, fmt.Errorf("load key file %q: %w", file, err)
+			return nil, fmt.Errorf("cannot read or parse configured key file")
 		}
 		keys = append(keys, fileKeys...)
 	}
@@ -133,7 +165,15 @@ func loadKeys() ([]string, error) {
 }
 
 func loadKeyFile(path string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Clean(path))
+	f, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, (64<<10)+1))
+	if len(data) > 64<<10 {
+		return nil, fmt.Errorf("key file exceeds 64 KiB")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +221,11 @@ func parseKeyJSON(data []byte) ([]string, error) {
 		}
 		hash := firstNonEmpty(k.SHA256, k.KeySHA256Hex)
 		if hash != "" {
-			out = append(out, normalizeHash(hash))
+			normalized := normalizeHash(hash)
+			if normalized == "" {
+				return nil, fmt.Errorf("invalid key hash")
+			}
+			out = append(out, normalized)
 			continue
 		}
 		if k.Key != "" {
@@ -189,7 +233,7 @@ func parseKeyJSON(data []byte) ([]string, error) {
 			continue
 		}
 		if k.ID != "" {
-			out = append(out, k.ID)
+			return nil, fmt.Errorf("key identifier requires a credential")
 		}
 	}
 	out = append(out, j.APIKeys...)
@@ -208,7 +252,7 @@ func normalizeHash(h string) string {
 	if _, err := hex.DecodeString(h); err == nil && len(h) == 2*sha256.Size {
 		return "sha256:" + h
 	}
-	return h
+	return ""
 }
 
 func envStr(key, fallback string) string {
@@ -245,7 +289,7 @@ func envInt64(key string, fallback int64) int64 {
 	}
 	n, err := strconv.ParseInt(v, 10, 64)
 	if err != nil {
-		return fallback
+		return -1
 	}
 	return n
 }
@@ -257,7 +301,7 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 	}
 	d, err := time.ParseDuration(v)
 	if err != nil {
-		return fallback
+		return -1
 	}
 	return d
 }

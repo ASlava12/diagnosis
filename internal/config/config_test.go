@@ -81,3 +81,24 @@ func TestLoadValidatesTLSConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestInvalidRuntimeSettings(t *testing.T) {
+	t.Setenv("DIAGNOSTIC_API_KEYS", "fixture")
+	t.Setenv("DIAGNOSTIC_API_KEYS_FILE", "")
+	for key, value := range map[string]string{
+		"DIAG_ADDR": "127.0.0.1:99999", "DIAG_LANDLOCK": "maybe", "DIAG_MAX_STEPS": "huge",
+		"DIAG_REQUEST_TIMEOUT": "oops", "DIAG_MCP_PATH": "/readyz", "DIAG_HISTORY": "probably",
+	} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, value)
+			if _, err := Load(); err == nil {
+				t.Error("accepted malformed configuration")
+			}
+		})
+	}
+	for _, raw := range []string{`{"keys":[{"id":"public"}]}`, `{"keys":[{"sha256":"plaintext"}]}`} {
+		if _, err := parseKeyJSON([]byte(raw)); err == nil {
+			t.Error("accepted invalid key")
+		}
+	}
+}

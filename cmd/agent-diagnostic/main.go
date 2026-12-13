@@ -30,6 +30,15 @@ var version = "0.9.0"
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(version)
+		return
+	}
+	check := len(os.Args) == 2 && os.Args[1] == "--check-config"
+	if len(os.Args) > 1 && !check {
+		logger.Error("unknown argument")
+		os.Exit(2)
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		logger.Error("configuration error", "error", err)
@@ -37,10 +46,24 @@ func main() {
 	}
 	keys, err := auth.New(cfg.Keys)
 	if err != nil {
-		logger.Error("API key error", "error", err)
+		logger.Error("invalid API key configuration")
 		os.Exit(2)
 	}
 
+	if check {
+		if cfg.TLSEnabled() {
+			if _, err := buildTLSConfig(cfg); err != nil {
+				logger.Error("invalid TLS settings")
+				os.Exit(2)
+			}
+			if _, err := tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSKeyFile); err != nil {
+				logger.Error("invalid TLS certificate or key")
+				os.Exit(2)
+			}
+		}
+		fmt.Println("configuration valid")
+		return
+	}
 	svc := diag.DefaultService(cfg.MaxOutputBytes)
 	svc.Sandbox = "tsync"
 	if os.Getenv("DIAG_SANDBOX") == "legacy" {
@@ -70,23 +93,31 @@ func main() {
 		svc.EnableHistory(watch)
 	}
 	svc.Version = version
-	makeServer := func(svc *diag.Service) http.Handler {
-		mcpSrv := mcpserver.NewServer(mcpserver.Options{
-			WatchContext:   watch,
-			Name:           "agent-diagnostic",
-			Version:        version,
-			Diag:           svc,
-			CodeModeLimits: codemode.Limits{MaxSteps: cfg.MaxSteps, MaxIterations: cfg.MaxIterations, MaxResultItems: cfg.MaxResultItems, MaxDepth: cfg.MaxJSONDepth},
-		})
+	router := new(rotatingHandler)
+	installKeys := func(keys *auth.Store) {
+		router.replace(watch, func(generation context.Context) http.Handler {
+			makeServer := func(svc *diag.Service) http.Handler {
+				mcpSrv := mcpserver.NewServer(mcpserver.Options{
+					WatchContext:   generation,
+					Name:           "agent-diagnostic",
+					Version:        version,
+					Diag:           svc,
+					CodeModeLimits: codemode.Limits{MaxSteps: cfg.MaxSteps, MaxIterations: cfg.MaxIterations, MaxResultItems: cfg.MaxResultItems, MaxDepth: cfg.MaxJSONDepth},
+				})
 
-		return transportHandler(cfg, logger, mcpSrv)
+				return transportHandler(cfg, logger, mcpSrv)
+			}
+			var restricted http.Handler
+			if keys.HasLinuxScope() {
+				limited := *svc
+				limited.LinuxOnly = true
+				restricted = makeServer(&limited)
+			}
+			full := *svc
+			return keys.Scoped(makeServer(&full), restricted)
+		})
 	}
-	var restricted http.Handler
-	if keys.HasLinuxScope() {
-		limited := *svc
-		limited.LinuxOnly = true
-		restricted = makeServer(&limited)
-	}
+	installKeys(keys)
 	mux := http.NewServeMux()
 	health := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -95,7 +126,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /readyz", health)
 
-	var rootHandler http.Handler = keys.Scoped(makeServer(svc), restricted)
+	var rootHandler http.Handler = router
 	rootHandler = requestDeadline(cfg.RequestTimeout, rootHandler)
 	rootHandler = concurrencyLimit(cfg.MaxConcurrentRequests, cfg.MaxConcurrentStreams, rootHandler)
 	rootHandler = hostChecker(cfg.AllowedHosts, rootHandler)
@@ -126,6 +157,27 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	reload := make(chan os.Signal, 1)
+	signal.Notify(reload, syscall.SIGHUP)
+	defer signal.Stop(reload)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-reload:
+				updated, e := config.Load()
+				if e == nil {
+					if next, e := auth.New(updated.Keys); e == nil {
+						installKeys(next)
+						logger.Info("API keys reloaded")
+						continue
+					}
+				}
+				logger.Error("API key reload rejected, previous keys retained")
+			}
+		}
+	}()
 	errCh := make(chan error, 1)
 	go func() {
 		if cfg.TLSEnabled() {

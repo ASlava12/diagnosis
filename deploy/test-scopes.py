@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import signal
 import subprocess
 import time
 from urllib.error import HTTPError
@@ -95,6 +96,23 @@ for mode in ("full", "compact"):
                 for index in range(2):
                     check(stack, mode, transport, index)
             print(mode, transport, "scope isolation OK")
+        previous = path.read_text()
+        path.write_text("sha256:invalid")
+        agent.send_signal(signal.SIGHUP)
+        time.sleep(0.3)
+        with ExitStack() as stack:
+            check(stack, mode, "streamable", 0)
+        keys.reverse()
+        path.write_text("\n".join(scope + "sha256:" + sha256(key.encode()).hexdigest()
+                                 for scope, key in zip(["", "linux:"], keys)))
+        agent.send_signal(signal.SIGHUP)
+        time.sleep(0.5)
+        with ExitStack() as stack:
+            for index in range(2):
+                check(stack, mode, "streamable", index)
+        keys.reverse()
+        path.write_text(previous)
+        print(mode, "invalid reload rejected and scope swap OK")
     finally:
         agent.terminate()
         agent.wait(timeout=10)
