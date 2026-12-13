@@ -1,4 +1,4 @@
-"""Measure the Linux agent in an isolated container. Durations in seconds."""
+"""Measure the Linux agent in an isolated network namespace. Durations in seconds."""
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -33,14 +33,14 @@ def exercise(agent, key):
     def ticks():
         return sum(map(int, (proc / "stat").read_text().split()[13:15]))
 
-    def rss():
-        return int((proc / "status").read_text().split("VmRSS:")[1].split()[0])
+    def memory(field="VmRSS"):
+        return int((proc / "status").read_text().split(field + ":")[1].split()[0])
 
     time.sleep(2)
     start, cpu = time.monotonic(), ticks()
     time.sleep(int(os.environ.get("IDLE", "300")))
     used = 100 * (ticks() - cpu) / os.sysconf("SC_CLK_TCK") / (time.monotonic() - start)
-    idle = rss()
+    idle = memory()
     print(json.dumps(dict(idle_cpu_pct=used, idle_kib=idle)), flush=True)
     rpc("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo=dict(name="soak", version="1"))
     names = {t["name"] for t in rpc("tools/list")["tools"]}
@@ -56,7 +56,7 @@ def exercise(agent, key):
             for _ in range(3):
                 rpc("tools/call", session, name="diagnose_host", arguments={"scenario": "high_cpu",
                                                                            "detail": "detailed", "limit": 5})
-            return rss()
+            return memory()
         finally:
             req = urllib.request.Request("http://127.0.0.1:8080/mcp", headers=session, method="DELETE")
             with urllib.request.urlopen(req, timeout=10):
@@ -73,15 +73,16 @@ def exercise(agent, key):
             for name in ("get_health_summary", "list_processes", "diagnose_host", "get_agent_status"):
                 if name in names:
                     result = rpc("tools/call", name=name, arguments={})
-                    peak = max(peak, rss())
+                    peak = max(peak, memory())
             goroutines = result["structuredContent"]["goroutines"]
             fds = len(list((proc / "fd").iterdir()))
             elapsed = int(time.monotonic() - start)
+            peak = max(peak, memory("VmHWM"))
             if cycles == 0:
                 initial = fds, goroutines
             if cycles % 60 == 0 or elapsed >= duration:
                 print(json.dumps(dict(seconds=elapsed, parallel_clients=4, cycles=cycles+1, fds=fds, goroutines=goroutines,
-                                      rss_kib=rss(), peak_kib=peak)), flush=True)
+                                      rss_kib=memory(), peak_kib=peak)), flush=True)
             if elapsed >= duration:
                 break
             cycles += 1
@@ -94,7 +95,7 @@ with tempfile.TemporaryDirectory() as tmp:
     token = secrets.token_hex(32)
     path = Path(tmp) / "keys"
     path.write_text("sha256:" + hashlib.sha256(token.encode()).hexdigest() + "\n")
-    process = subprocess.Popen(["/agent"], env=dict(os.environ, DIAGNOSTIC_API_KEYS_FILE=str(path),
+    process = subprocess.Popen([os.environ.get("SOAK_AGENT", "/agent")], env=dict(os.environ, DIAGNOSTIC_API_KEYS_FILE=str(path),
                                                    DIAG_MODE="full"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         exercise(process, token)
