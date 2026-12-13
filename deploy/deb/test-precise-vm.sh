@@ -14,6 +14,7 @@ echo "a235c7260e30b1c23cbd7f3de55834fc2e411329c3d80799744f7cd2fc9fea17  $tmp/ker
 container=$(docker create --platform linux/amd64 ubuntu:12.04)
 docker export "$container" >"$tmp/root.tar"
 cp dist/release/*ubuntu12.04_amd64.deb "$tmp/agent.deb"
+cp dist/release/diagnosis-offline.sh "$tmp/"
 touch "$tmp/previous.deb"
 if [[ -n "${DIAG_PREVIOUS_DEB:-}" ]]; then cp "$DIAG_PREVIOUS_DEB" "$tmp/previous.deb"; fi
 cat >"$tmp/init" <<'GUEST'
@@ -40,7 +41,13 @@ if [ -s /previous.deb ]; then
     if [ -d /var/lib/diagnosis-installer ]; then touch /tmp/managed; fi
     sha256sum /etc/agent-diagnostic/keys.txt >/tmp/baseline
 fi
-dpkg -i /agent.deb
+cd /
+mv /agent.deb "$(sh diagnosis-offline.sh --print-package)"
+if [ -s /previous.deb ]; then
+    sh diagnosis-offline.sh --upgrade /previous.deb
+else
+    sh diagnosis-offline.sh --install
+fi
 if [ -s /previous.deb ]; then sha256sum -c /tmp/baseline; fi
 sleep 5
 /usr/lib/diagnosis/collect status
@@ -81,7 +88,7 @@ if getent passwd diagnosis-status || initctl status agent-diagnostic; then exit 
 echo DIAGNOSIS_VM_OK
 end script
 UPSTART
-tar -C "$tmp" -cf - root.tar kernel.deb agent.deb previous.deb init test.conf |
+tar -C "$tmp" -cf - root.tar kernel.deb agent.deb previous.deb diagnosis-offline.sh init test.conf |
 docker run --rm -i debian:bookworm-slim sh -ec '
     mkdir /input /guest
     cd /input
@@ -95,7 +102,7 @@ docker run --rm -i debian:bookworm-slim sh -ec '
     mv etc/init etc/init.orig
     mkdir -p etc/init etc/cron.d
     cp /input/test.conf etc/init/
-    cp /input/init /input/agent.deb /input/previous.deb .
+    cp /input/init /input/agent.deb /input/previous.deb /input/diagnosis-offline.sh .
     chmod +x init
     find . | cpio -o -H newc >/guest.cpio
     timeout 150 qemu-system-x86_64 -accel tcg -cpu max -m 768 -nic none -nographic -no-reboot -kernel /kernel/boot/vmlinuz* -initrd /guest.cpio -append "console=ttyS0 rdinit=/init panic=-1 quiet"
