@@ -4,6 +4,8 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"sync"
@@ -179,19 +181,29 @@ func toolHandler(maxBytes int64, fn func(context.Context, map[string]any) (any, 
 		var args map[string]any
 		if len(req.Params.Arguments) > 0 {
 			if err := limitjson.Validate(req.Params.Arguments, 30, 200000); err != nil {
-				return errorResult("invalid arguments json: " + err.Error()), nil
+				return errorResult("invalid arguments JSON"), nil
 			}
 			if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-				return errorResult("invalid arguments: " + err.Error()), nil
+				return errorResult("arguments must be a JSON object"), nil
 			}
 		}
 		out, err := fn(ctx, args)
 		if err != nil {
-			return errorResult(err.Error()), nil
+			// Do not return paths, parser diagnostics or caller-supplied values.
+			switch {
+			case errors.Is(err, context.Canceled):
+				return errorResult("request canceled"), nil
+			case errors.Is(err, context.DeadlineExceeded):
+				return errorResult("request timed out"), nil
+			case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission), errors.Is(err, diag.ErrPathNotAllowed):
+				return errorResult("diagnostic source unavailable"), nil
+			default:
+				return errorResult("diagnostic failed or arguments invalid"), nil
+			}
 		}
 		b, err := json.Marshal(out)
 		if err != nil {
-			return errorResult("failed to encode result: " + err.Error()), nil
+			return errorResult("failed to encode result"), nil
 		}
 		if maxBytes > 0 && int64(len(b)) > maxBytes {
 			return errorResult("result exceeds output limit"), nil

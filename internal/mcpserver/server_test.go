@@ -2,8 +2,10 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -103,5 +105,26 @@ func TestServerExposesReadOnlyToolsAndCodeMode(t *testing.T) {
 	}
 	if m["ok"] != "literal" || m["read_only"] != "true" {
 		t.Fatalf("unexpected structured content: %#v", m)
+	}
+}
+
+func TestToolErrorsStayPrivate(t *testing.T) {
+	const private = "PRIVATE_VALUE"
+	for _, tc := range []struct {
+		args string
+		out  any
+		err  error
+	}{
+		{`{"PRIVATE_VALUE":}`, nil, nil},
+		{`["PRIVATE_VALUE"]`, nil, nil},
+		{`{}`, nil, &os.PathError{Op: "open", Path: "/etc/" + private, Err: os.ErrPermission}},
+		{`{}`, nil, errors.New(private)},
+		{`{}`, func() {}, nil},
+	} {
+		fn := toolHandler(1000, func(context.Context, map[string]any) (any, error) { return tc.out, tc.err })
+		res, err := fn(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Arguments: []byte(tc.args)}})
+		if err != nil || !res.IsError || res.StructuredContent != nil || strings.Contains(res.Content[0].(*mcp.TextContent).Text, private) {
+			t.Fatal("unsafe error response")
+		}
 	}
 }
