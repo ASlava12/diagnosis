@@ -49,6 +49,13 @@ jobs:
           python3 deploy/deb/apt.py dist/release dist/apt
           for bin in dist/release/*-linux-*; do govulncheck -mode binary "$bin"; done
           (cd dist/release && sha256sum -c SHA256SUMS)
+      - name: Measure agent resources under repeated read-only calls
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=4m \
+            --cap-drop ALL --security-opt no-new-privileges --memory 128m \
+            -v "$PWD/dist/release/agent-diagnostic-linux-amd64:/agent:ro" \
+            -v "$PWD/deploy/test-soak.py:/soak.py:ro" -e IDLE=30 -e DURATION=30 \
+            python:3.13-slim-bookworm python /soak.py
       - name: Exercise Ubuntu installation, upgrade and removal
         run: |
           for release in 12.04 22.04 26.04; do
