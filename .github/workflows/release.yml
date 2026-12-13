@@ -1,0 +1,73 @@
+name: Test and package diagnosis
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Verify and test
+        run: |
+          go mod verify
+          go vet ./...
+          go test -race ./...
+          CGO_ENABLED=0 go test -count=1 -tags sandboxcheck -run '^TestSandbox$' ./cmd/agent-diagnostic
+      - name: Check reachable vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" govulncheck ./...
+          done
+      - name: Build Linux binaries and DEBs
+        run: |
+          if [[ "$GITHUB_REF_TYPE" = tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            export VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          make release
+          for bin in dist/release/*-linux-*; do govulncheck -mode binary "$bin"; done
+          (cd dist/release && sha256sum -c SHA256SUMS)
+      - name: Exercise Ubuntu installation, upgrade and removal
+        run: |
+          for release in 12.04 22.04 26.04; do
+            DIAG_TEST_START=1 sh deploy/deb/test.sh "$release" amd64
+          done
+      - name: Exercise both MCP modes
+        run: bash deploy/smoke.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnosis-linux
+          path: dist/release/
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: diagnosis-linux
+          path: release
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes ./*

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+if [ "$1" = remove ]; then
+    if [ "@RELEASE@" = 12.04 ]; then
+        if command -v initctl >/dev/null; then initctl stop agent-diagnostic || true; fi
+    elif [ -d /run/systemd/system ]; then
+        systemctl disable --now diagnosis-smart.timer diagnosis-status.timer diagnosis-docker.timer agent-diagnostic.service
+        systemctl stop diagnosis-smart.service diagnosis-status.service diagnosis-docker.service
+    fi
+fi

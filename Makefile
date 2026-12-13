@@ -1,3 +1,4 @@
+VERSION ?= 0.5.0
 BIN ?= bin/agent-diagnostic
 GO ?= go
 
@@ -8,6 +9,7 @@ all: build test
 build:
 	mkdir -p bin
 	$(GO) build -o $(BIN) ./cmd/agent-diagnostic
+	CGO_ENABLED=0 $(GO) build -o bin/diagnosis-smart ./cmd/smart-collector
 
 test:
 	$(GO) test ./...
@@ -20,8 +22,10 @@ fmt:
 
 linux:
 	mkdir -p dist
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -o dist/agent-diagnostic-linux-amd64 ./cmd/agent-diagnostic
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -o dist/agent-diagnostic-linux-arm64 ./cmd/agent-diagnostic
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -buildvcs=false -ldflags "-X main.version=$(VERSION)" -o dist/agent-diagnostic-linux-amd64 ./cmd/agent-diagnostic
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -buildvcs=false -ldflags "-X main.version=$(VERSION)" -o dist/agent-diagnostic-linux-arm64 ./cmd/agent-diagnostic
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -buildvcs=false -o dist/diagnosis-smart-linux-amd64 ./cmd/smart-collector
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -buildvcs=false -o dist/diagnosis-smart-linux-arm64 ./cmd/smart-collector
 
 docker:
 	docker build -t agent-diagnostic:dev .
@@ -29,9 +33,10 @@ docker:
 clean:
 	rm -rf bin dist
 
-smoke: build
-	DIAG_ADDR=127.0.0.1:18443 DIAGNOSTIC_API_KEYS=smoke-test-key $(BIN) & \
-	pid=$$!; trap "kill $$pid" EXIT; sleep 1; \
-	curl -fsS http://127.0.0.1:18443/healthz; \
-	test "$$(curl -s -o /dev/null -w '%{http_code}' -H 'X-API-Key: wrong' http://127.0.0.1:18443/mcp)" = "405" || \
-	curl -s -o /dev/null -w '%{http_code}\n' -H 'X-API-Key: wrong' http://127.0.0.1:18443/mcp
+smoke:
+	@test -n "$$DIAG_SMOKE_KEY_FILE" || (echo "Set DIAG_SMOKE_KEY_FILE and forward the agent to 127.0.0.1:18443"; exit 1)
+	$(GO) test -count=1 -v -run '^TestLiveAgent$$' ./cmd/agent-diagnostic
+
+.PHONY: release
+release: linux
+	python3 deploy/deb/build.py

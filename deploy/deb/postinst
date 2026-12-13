@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+[ "$1" = configure ] || exit 0
+umask 077
+conf=/etc/agent-diagnostic
+if [ "@RELEASE@" = 12.04 ]; then
+    if ! getent passwd agent-diagnostic >/dev/null; then
+        useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin agent-diagnostic
+    fi
+    install -d -m 0750 -o root -g agent-diagnostic "$conf"
+else
+    install -d -m 0700 -o root -g root "$conf"
+    if command -v systemd-sysusers >/dev/null; then
+        systemd-sysusers /usr/lib/sysusers.d/diagnosis.conf
+    fi
+fi
+if [ ! -e "$conf/keys.txt" ]; then
+    if [ ! -e "$conf/client.key" ]; then
+        token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+        [ "${#token}" -eq 64 ] || exit 1
+        printf '%s\n' "$token" > "$conf/client.key"
+    fi
+    test -s "$conf/client.key"
+    hash=$(tr -d '\n' < "$conf/client.key" | sha256sum | cut -d' ' -f1)
+    printf 'sha256:%s\n' "$hash" > "$conf/keys.txt"
+    echo "Diagnosis client credential stored in /etc/agent-diagnostic/client.key (root only)"
+fi
+if [ "@RELEASE@" = 12.04 ]; then
+    chown root:agent-diagnostic "$conf/keys.txt"
+    chmod 0640 "$conf/keys.txt"
+    if initctl version 2>/dev/null | grep -q upstart; then
+        if dpkg --compare-versions "$(uname -r | cut -d- -f1)" lt 3.17; then
+            echo "Diagnosis needs seccomp TSYNC. Upgrade the kernel before starting." >&2
+        else
+            initctl reload-configuration
+            restart agent-diagnostic || start agent-diagnostic
+        fi
+    fi
+elif [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    if [ -z "${2:-}" ]; then
+        systemctl enable --now agent-diagnostic.service
+        systemctl enable --now diagnosis-smart.timer diagnosis-status.timer
+    else
+        systemctl try-restart agent-diagnostic.service
+    fi
+fi
