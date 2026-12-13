@@ -3,7 +3,8 @@ import hashlib
 from pathlib import Path
 from targets import unit
 
-admin = Path('deploy/deb/admin').read_text().replace('@COMMON@',Path('deploy/deb/common').read_text().replace('@RELEASE@','admin'))
+ready = Path('deploy/deb/ready').read_text()
+admin = Path('deploy/deb/admin').read_text().replace('@READY@', ready).replace('@COMMON@',Path('deploy/deb/common').read_text().replace('@RELEASE@','admin'))
 
 
 def hook(script, target, files):

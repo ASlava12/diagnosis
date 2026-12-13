@@ -8,7 +8,7 @@ import re
 import tarfile
 from sbom import write_sbom
 from targets import SUITES, architectures
-from payload import admin, hook, payload
+from payload import admin, hook, payload, ready
 
 dist = Path('dist')
 out = dist / 'release'
@@ -97,7 +97,7 @@ def standalone(target='systemd'):
             binary = dist/f'{name}-linux-{arch}'
             checks.append(f'    echo "{hashlib.sha256(binary.read_bytes()).hexdigest()}  {binary.name}" | sha256sum -c -')
         checks.append('fi')
-    script = script.replace('@HASHES@','\n'.join(checks)).replace('@UPGRADE@',Path('deploy/deb/upgrade').read_text()).replace('@ADMIN@',admin)
+    script = script.replace('@READY@', ready).replace('@HASHES@','\n'.join(checks)).replace('@UPGRADE@',Path('deploy/deb/upgrade').read_text()).replace('@ADMIN@',admin)
     copy, discard = [], []
     files['usr/local/sbin/uninstall-diagnosis'] = 'uninstall'
     for name,p in files.items():

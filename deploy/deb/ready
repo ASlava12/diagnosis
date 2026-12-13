@@ -1,0 +1,30 @@
+# The updater has no client key. Query only loopback, without proxies or redirects.
+ready() (
+    port=${DIAG_PROBE_PORT:-8443}
+    case "$port" in ''|*[!0-9]*|0*|??????*) exit 1 ;; esac
+    [ "$port" -le 65535 ] || exit 1
+    expected='{"status":"ok","read_only":true}'
+    if [ -n "${DIAG_PROBE_CA:-}" ]; then
+        set -- --cacert "$DIAG_PROBE_CA"
+        if [ -n "${DIAG_PROBE_CERT:-}" ]; then
+            set -- "$@" --cert "$DIAG_PROBE_CERT" --key "${DIAG_PROBE_KEY:?}"
+        fi
+        result=$(curl -q --noproxy '*' -fsS --max-time 5 --max-filesize 4096 "$@" \
+            -w '%{http_code}' "https://127.0.0.1:$port/readyz") || exit 1
+        [ "$result" = "${expected}200" ]
+        exit $?
+    fi
+    request=$(printf 'GET /readyz HTTP/1.0\r\nHost: 127.0.0.1:%s\r\n\r\n.' "$port")
+    if [ -x /bin/bash ]; then
+        response=$(printf %s "${request%.}" | timeout 5 /bin/bash --noprofile --norc -c '
+            exec 3<>/dev/tcp/127.0.0.1/"$1" || exit 1
+            cat >&3 && head -c 4096 <&3' probe "$port") || exit 1
+    else
+        response=$(printf %s "${request%.}" | timeout 5 busybox nc 127.0.0.1 "$port" | head -c 4096) || exit 1
+    fi
+    separator=$(printf '\r\n\r\n.')
+    case "$response" in
+        "HTTP/1."[01]" 200 "*) [ "${response#*"${separator%.}"}" = "$expected" ] ;;
+        *) exit 1 ;;
+    esac
+)

@@ -52,7 +52,7 @@ if [ "$os" = el ]; then
             if rpm -U "$package" && "$admin" --verify; then
                 if ! $active; then exit 0; fi
                 sleep 4
-                if systemctl is-active --quiet agent-diagnostic && [ "$(systemctl show -p NRestarts agent-diagnostic)" = NRestarts=0 ]; then exit 0; fi
+                if systemctl is-active --quiet agent-diagnostic && [ "$(systemctl show -p NRestarts agent-diagnostic)" = NRestarts=0 ] && "$admin" --ready; then exit 0; fi
             fi
             echo "Upgrade failed, restoring previous RPM" >&2
             rpm -U --oldpackage --replacepkgs "$2"

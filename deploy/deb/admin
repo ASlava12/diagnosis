@@ -1,6 +1,7 @@
 #!/bin/sh
 # Offline administrator CLI. Never installed as an MCP command.
 @COMMON@
+@READY@
 [ "$(id -u)" = 0 ]
 unit=agent-diagnostic.service
 running() {
@@ -19,6 +20,7 @@ stable() {
         restarts=$(systemctl show -p NRestarts "$unit") || return 1
         case "$restarts" in ""|NRestarts=0) ;; *) return 1 ;; esac
     fi
+    ready || return 1
 }
 verify() {
     managed || return 1
@@ -112,6 +114,7 @@ keys() (
     echo "Credentials saved. Restart the service or reload a directly read key file to apply." >&2
 )
 case "${1:-}" in
+ --ready) ready ;;
  --key-list|--key-add|--key-revoke) keys "$@" ;;
  --verify) verify ;;
  --pin-utilities)
@@ -164,5 +167,5 @@ case "${1:-}" in
         else /etc/init.d/agent-diagnostic start; fi
     fi
     exit 1 ;;
- *) echo "Use --key-list, --key-add linux|full, --key-revoke ID, --preflight DEB, --upgrade-deb NEW PREVIOUS, --verify, --pin-utilities, --dry-run or --check-removed" >&2; exit 2 ;;
+ *) echo "Use --ready, --key-list, --key-add linux|full, --key-revoke ID, --preflight DEB, --upgrade-deb NEW PREVIOUS, --verify, --pin-utilities, --dry-run or --check-removed" >&2; exit 2 ;;
 esac

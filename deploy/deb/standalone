@@ -10,6 +10,7 @@ esac
 for name in agent-diagnostic diagnosis-smart; do test -s "$name-linux-$arch"; done
 @COMMON@
 @HASHES@
+@READY@
 case "${1:-}" in
     --upgrade)
 @UPGRADE@

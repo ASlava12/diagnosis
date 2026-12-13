@@ -40,6 +40,7 @@ health() {
     grep -Eq '^CapEff:[[:space:]]+0+$' "/proc/$pid/status"
 }
 health
+/tmp/admin --ready
 for timer in diagnosis-status diagnosis-smart; do
     systemctl is-active --quiet "$timer.timer"
     systemctl start "$timer.service"
@@ -59,10 +60,12 @@ probe() {
 probe 401
 systemctl restart agent-diagnostic
 health
+/tmp/admin --ready
 probe 404
 /tmp/admin --key-revoke "$key_id"
 systemctl restart agent-diagnostic
 health
+/tmp/admin --ready
 probe 401
 "${remove[@]}" agent-diagnostic
 /tmp/admin --check-removed

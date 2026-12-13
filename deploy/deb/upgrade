@@ -79,6 +79,7 @@ if $active; then
         systemctl is-active --quiet agent-diagnostic
         test "$(systemctl show -p NRestarts --value agent-diagnostic)" = 0
     fi
+    ready || { echo "Agent readiness check failed" >&2; exit 1; }
 fi
 trap cleanup_update EXIT
 exit 0
