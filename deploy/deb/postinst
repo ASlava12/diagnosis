@@ -3,22 +3,9 @@
 [ "$1" = configure ] || exit 0
 managed
 if [ -f "$state/unpacked" ]; then unlink "$state/unpacked"; fi
-account() {
-    if ! getent passwd "$1" >/dev/null; then
-        if getent group "$1" >/dev/null; then
-            echo "Reserved group already exists: $1" >&2
-            exit 1
-        fi
-        shell=/usr/sbin/nologin
-        if [ ! -x "$shell" ]; then shell=/bin/false; fi
-        useradd -r -U -M -l -d /nonexistent -s "$shell" "$1"
-        getent passwd "$1" >"$state/$1.user"
-        getent group "$1" >"$state/$1.group"
-    fi
-}
 if [ ! -f "$state/utilities.sum" ]; then pin_utilities; fi
 account diagnosis-status
-if $static_user; then account agent-diagnostic; fi
+agent_account
 if ! present "$conf"; then
     mkdir "$conf"
     touch "$state/config"

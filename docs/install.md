@@ -39,6 +39,8 @@ sudo systemctl status agent-diagnostic
 curl -fsS http://127.0.0.1:8443/healthz
 ```
 
+On minimal systemd hosts without group lookup through nss-systemd, the 0.10.0 collectors can fail with `216/GROUP`. Starting with 1.0.0, installation and upgrade create a local system account in this case so that the collectors can resolve the snapshot group. Modern units still use `LoadCredential` and the key file stays root-only. Removal cleans up the account if it is unchanged.
+
 On Ubuntu 12.04 use `sha256sum` to compare the file with the matching line in SHA256SUMS and check the job with `sudo status agent-diagnostic`. On modern hosts the package enables the agent, status and hardware timers. Docker metadata collection is opt-in. Set up [disk access](hardware.md) separately with the packaged example in `/usr/share/doc/agent-diagnostic/devices.conf.example`. A package installation uses `/usr/lib/diagnosis`. Avoid mixing manual and package installs. Local units in `/etc/systemd/system` take precedence.
 
 If no key exists, package installation generates a random 256-bit credential in `/etc/agent-diagnostic/client.key` readable only by root. The daemon loads hashes from `/etc/agent-diagnostic/keys.txt`. Transfer the client credential over a trusted channel, store it privately, then remove the plaintext server copy. Never put it in a ticket, log or URL. Pre-existing key files survive upgrades and removal. Revoke obsolete keys explicitly.
@@ -137,7 +139,7 @@ Run `make release rpm` with Docker to build the complete release. The RPM target
 
 Use the verified offline installer above from the release directory. RPM preflight runs a test transaction. The actual transaction checks paths in the pre-install script. Dependencies including systemd must already be present. The release manifest covers the original RPM files. Use independently verified originals for offline rollback. Run `sudo /usr/lib/diagnosis/admin --verify` and check the service after installation. Review the [optional SELinux policy](security.md) before enabling it. For removal use `sudo rpm -e agent-diagnostic`.
 
-Run `sh deploy/rpm/test-matrix.sh arm64` or substitute `amd64` on an x86-64 build host. The tests use distribution containers with the host kernel. They cover installation, reinstallation, agent startup, key preservation, symlink rejection and removal. Boot, timers and SELinux enforcement on a native EL host require separate validation.
+Run `sh deploy/rpm/test-matrix.sh arm64` or substitute `amd64` on an x86-64 build host. The tests use distribution containers with the host kernel. They cover installation, reinstallation, agent startup, key preservation, symlink rejection and removal. The CI job also boots Debian 12 and AlmaLinux 9 with their distribution kernels in offline QEMU guests. It upgrades from 0.10.0, verifies credentials and process restrictions, starts both timed collectors, rotates a key and checks removal. These guests do not test SELinux enforcement on EL. The separate policy tests run on a Debian kernel.
 
 ### Signed DNF repository
 

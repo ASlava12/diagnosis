@@ -38,6 +38,7 @@ if $openrc; then
     if rc-service agent-diagnostic status >/dev/null 2>&1; then active=true; fi
 else
     test ! -f "$state/openrc.sum"
+    agent_account
     if [ -d /run/systemd/system ] && systemctl is-active --quiet agent-diagnostic; then active=true; fi
 fi
 restart_agent() {

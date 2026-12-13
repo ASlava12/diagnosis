@@ -28,7 +28,7 @@ See [new diagnostics and agent status](docs/diagnostics.md) and [APT, Cosign and
 
 ## Managed installation and removal
 
-Use a [DEB or the standalone installer](docs/install.md) for automatic cleanup. Remove the package with `sudo dpkg -r agent-diagnostic` or run `sudo /usr/local/sbin/uninstall-diagnosis` for installations made with `install-diagnosis.sh`. Both paths track generated credentials and service accounts. See [optional confinement policies](docs/security.md) and `get_capabilities` for the running process.
+Use a [DEB, RPM or the standalone installer](docs/install.md) for automatic cleanup. Remove the package with `sudo dpkg -r agent-diagnostic` or `sudo rpm -e agent-diagnostic`. Run `sudo /usr/local/sbin/uninstall-diagnosis` for installations made with `install-diagnosis.sh`. All three methods track generated credentials and service accounts. See [optional confinement policies](docs/security.md) and `get_capabilities` for the running process.
 
 ## Manual installation without an ownership record
 

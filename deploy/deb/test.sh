@@ -35,7 +35,7 @@ test -x /usr/lib/diagnosis/diagnosis-smart
 agent=/usr/lib/diagnosis/agent-diagnostic
 test "$("$agent" --version)" = "$(dpkg-query -W -f="\${Version}" agent-diagnostic | cut -d- -f1)"
 export DIAGNOSTIC_API_KEYS_FILE=/etc/agent-diagnostic/keys.txt
-if getent passwd agent-diagnostic >/dev/null; then
+if [ "$(stat -c %G /etc/agent-diagnostic/keys.txt)" = agent-diagnostic ]; then
     start-stop-daemon --start --chuid agent-diagnostic --exec "$agent" -- --check-config
 else
     "$agent" --check-config
@@ -63,6 +63,12 @@ if [ -e /etc/init/agent-diagnostic.conf ] || [ -e /etc/init.d/agent-diagnostic ]
 else
     unit=/lib/systemd/system/agent-diagnostic.service
     test -f "$unit"
+    if grep -q "^DynamicUser=yes" "$unit"; then
+        test "$(stat -c %a /etc/agent-diagnostic/keys.txt)" = 600
+        if ! getent -s systemd group 0 >/dev/null 2>&1; then
+            test -s /var/lib/diagnosis-installer/agent-diagnostic.user
+        fi
+    fi
     if grep -q "^User=agent-diagnostic" "$unit"; then
         test "$(stat -c %G:%a /etc/agent-diagnostic/keys.txt)" = agent-diagnostic:640
         test "$(stat -c %G:%a /etc/agent-diagnostic)" = agent-diagnostic:750
