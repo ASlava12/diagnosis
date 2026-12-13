@@ -36,9 +36,9 @@ for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
 done
 for user in agent-diagnostic diagnosis-status; do
     if [ -f "$state/$user.user" ]; then
-        if getent passwd "$user" | cmp -s - "$state/$user.user"; then
+        if same_identity passwd "$user" user; then
             userdel "$user"
-            if getent group "$user" | cmp -s - "$state/$user.group"; then groupdel "$user"; fi
+            if same_identity group "$user" group; then groupdel "$user"; fi
         fi
         unlink "$state/$user.user"
         unlink "$state/$user.group"

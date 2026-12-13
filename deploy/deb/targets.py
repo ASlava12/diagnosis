@@ -14,7 +14,7 @@ def architectures(target):
 
 def unit(target, source):
     text = source.read_text().replace('/usr/local/bin/', '/usr/lib/diagnosis/')
-    if target in ('ubuntu16.04', 'ubuntu18.04', 'ubuntu20.04', 'debian11'):
+    if target in ('ubuntu16.04', 'ubuntu18.04', 'ubuntu20.04', 'debian11', 'el8'):
         text = text.replace('LoadCredential=keys.txt:/etc/agent-diagnostic/keys.txt\n', '')
         text = text.replace('%d/keys.txt', '/etc/agent-diagnostic/keys.txt')
         text = text.replace('DynamicUser=yes', 'User=agent-diagnostic\nGroup=agent-diagnostic')

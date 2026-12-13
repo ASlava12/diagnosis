@@ -6,12 +6,18 @@ lib=/usr/lib/diagnosis
 legacy=false
 case "@RELEASE@" in 12.04|14.04) legacy=true ;; esac
 static_user=$legacy
-case "@RELEASE@" in 16.04|18.04|20.04|debian11) static_user=true ;; esac
+case "@RELEASE@" in 16.04|18.04|20.04|debian11|el8) static_user=true ;; esac
 present() { [ -e "$1" ] || [ -L "$1" ]; }
 absent() { if present "$1"; then echo "Diagnosis refuses to replace $1" >&2; exit 1; fi; }
 trusted() {
-    [ ! -L "$1" ] && [ "$(stat -c %u "$1")" = 0 ] && [ -z "$(find "$1" -maxdepth 0 -perm /022 -print)" ] ||
+    mode=$(stat -c %a "$1") || exit 1
+    [ ! -L "$1" ] && [ "$(stat -c %u "$1")" = 0 ] && [ "$((0$mode & 022))" = 0 ] ||
         { echo "Unsafe diagnosis path $1" >&2; exit 1; }
+}
+same_identity() {
+    current=$(getent "$1" "$2") || return 1
+    saved=$(cat "$state/$2.$3") || return 1
+    [ -n "$saved" ] && [ "$current" = "$saved" ]
 }
 managed() {
     [ ! -L "$state" ] && [ -d "$state" ] &&

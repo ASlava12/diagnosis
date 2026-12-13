@@ -40,3 +40,8 @@ smoke:
 .PHONY: release
 release: linux
 	python3 deploy/deb/build.py
+
+.PHONY: rpm
+rpm:
+	docker build -t diagnosis-rpmbuild:bookworm deploy/rpm
+	docker run --rm --network none -v "$(CURDIR):/src:ro" -v "$(CURDIR)/dist/release:/src/dist/release" -e VERSION=$(VERSION) diagnosis-rpmbuild:bookworm python3 -B deploy/rpm/build.py

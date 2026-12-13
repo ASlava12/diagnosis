@@ -36,19 +36,21 @@ jobs:
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" govulncheck ./...
           done
-      - name: Build Linux binaries and DEBs
+      - name: Build Linux binaries, DEBs and RPMs
         run: |
           if [[ "$GITHUB_REF_TYPE" = tag ]]; then
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             export VERSION="${GITHUB_REF_NAME#v}"
           fi
-          make release
+          make release rpm
           cp dist/release/SHA256SUMS /tmp/first
-          make release
+          make release rpm
           cmp /tmp/first dist/release/SHA256SUMS
           python3 deploy/deb/apt.py dist/release dist/apt
           for bin in dist/release/*-linux-*; do govulncheck -mode binary "$bin"; done
           (cd dist/release && sha256sum -c SHA256SUMS)
+      - name: Test RPM installation, upgrade and removal on Rocky Linux and AlmaLinux
+        run: sh deploy/rpm/test-matrix.sh amd64
       - name: Verify key scopes over Streamable HTTP and SSE
         run: |
           docker run --rm --network none --read-only --tmpfs /tmp --tmpfs /run \

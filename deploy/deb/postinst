@@ -9,7 +9,9 @@ account() {
             echo "Reserved group already exists: $1" >&2
             exit 1
         fi
-        useradd -r -U -M -l -d /nonexistent -s /usr/sbin/nologin "$1"
+        shell=/usr/sbin/nologin
+        if [ ! -x "$shell" ]; then shell=/bin/false; fi
+        useradd -r -U -M -l -d /nonexistent -s "$shell" "$1"
         getent passwd "$1" >"$state/$1.user"
         getent group "$1" >"$state/$1.group"
     fi

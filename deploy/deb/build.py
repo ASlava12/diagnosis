@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 import tarfile
 from sbom import write_sbom
-from targets import SUITES, architectures, unit
+from targets import SUITES, architectures
+from payload import admin, hook, payload
 
 dist = Path('dist')
 out = dist / 'release'
@@ -48,31 +49,8 @@ def member(name, data):
 packages = []
 
 def package(target, arch, binaries):
-    release = target.removeprefix('ubuntu')
-    legacy = target in ('ubuntu12.04', 'ubuntu14.04')
     label = target.replace('ubuntu', 'Ubuntu ').replace('debian', 'Debian ')
-    files = {f'usr/lib/diagnosis/{name}': (data, 0o755) for name, data in binaries.items()}
-    for doc in [Path('README.md'), *Path('docs').glob('*.md')]:
-        files['usr/share/doc/agent-diagnostic/'+str(doc)] = (doc.read_bytes(), 0o644)
-    if legacy:
-        for name in ['sysv','cron','collect']:
-            files['usr/lib/diagnosis/'+name] = (Path('deploy/upstart',name).read_bytes(),0o755)
-        files['usr/lib/diagnosis/upstart'] = (Path('deploy/upstart/agent-diagnostic.conf').read_bytes(), 0o644)
-    else:
-        for p in sorted(Path('deploy/security').glob('diagnosis.*')):
-            if p.suffix in ('.apparmor','.te','.fc'):
-                files['usr/share/diagnosis/security/'+p.name] = (p.read_bytes(),0o644)
-        policy = Path('deploy/security/policy').read_text().replace('@COMMON@',Path('deploy/deb/common').read_text()).replace('@RELEASE@',release)
-        files['usr/lib/diagnosis/policy'] = (policy.encode(),0o755)
-        if target == 'ubuntu16.04':
-            files['usr/lib/tmpfiles.d/diagnosis.conf'] = (Path('deploy/deb/tmpfiles.conf').read_bytes(), 0o644)
-        for p in Path('deploy/systemd').iterdir():
-            if p.suffix in ('.service', '.timer'):
-                files[('usr/' if target in ('ubuntu24.04', 'ubuntu26.04', 'debian13') else '')+'lib/systemd/system/'+p.name] = (unit(target, p),0o644)
-        files['usr/share/doc/agent-diagnostic/devices.conf.example'] = (Path('deploy/systemd/devices.conf.example').read_bytes().replace(b'/usr/local/bin/', b'/usr/lib/diagnosis/'),0o644)
-    files['usr/lib/diagnosis/admin'] = (admin.encode(),0o755)
-    manifest = ''.join(f'{hashlib.sha256(data).hexdigest()}  /{name}\n' for name,(data,_) in sorted(files.items()) if not name.startswith("usr/share/doc/"))
-    files['usr/lib/diagnosis/manifest.sha256'] = (manifest.encode(),0o644)
+    files = payload(target, binaries)
     ver = f'{version}-1+{target}'
     control = f"""Package: agent-diagnostic
 Version: {ver}
@@ -87,7 +65,7 @@ Description: Read-only diagnostic MCP service for {label}
 """
     metadata = {'control': (control.encode(), 0o644)}
     for script in ('preinst','postinst', 'prerm', 'postrm'):
-        data = Path('deploy/deb',script).read_text().replace('@COMMON@',Path('deploy/deb/common').read_text()).replace('@RELEASE@', release).replace('@PATHS@',' '.join(sorted(files)))
+        data = hook(script, target, files)
         metadata[script] = (data.encode(), 0o755)
     path = out / f'agent-diagnostic_{ver}_{arch}.deb'
     path.write_bytes(b'!<arch>\n'+member('debian-binary',b'2.0\n')+member('control.tar.gz',archive(metadata))+member('data.tar.gz',archive(files)))
@@ -95,7 +73,6 @@ Description: Read-only diagnostic MCP service for {label}
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     packages.append(f'    {target}-{arch}) package={path.name}; digest={digest} ;;')
 
-admin = Path('deploy/deb/admin').read_text().replace('@COMMON@',Path('deploy/deb/common').read_text().replace('@RELEASE@','admin'))
 admin_path = out/'diagnosis-admin.sh'
 admin_path.write_text(admin)
 admin_path.chmod(0o755)

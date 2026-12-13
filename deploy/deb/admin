@@ -32,7 +32,8 @@ verify() {
 }
 preview() {
     managed
-    if [ ! -f "$state/uninstall" ]; then dpkg-query -L agent-diagnostic | while read -r p; do if [ -f "$p" ]; then echo "package $p"; fi; done; fi
+    if [ ! -f "$state/uninstall" ]; then
+        if command -v rpm >/dev/null && rpm -q agent-diagnostic >/dev/null; then rpm -ql agent-diagnostic; else dpkg-query -L agent-diagnostic; fi | while read -r p; do if [ -f "$p" ]; then echo "package $p"; fi; done; fi
     for sum in "$state"/*.sum; do
         [ -f "$sum" ] || continue
         path=$(cut -c67- "$sum")
@@ -40,7 +41,7 @@ preview() {
     done
     for user in agent-diagnostic diagnosis-status; do
         [ -f "$state/$user.user" ] || continue
-        if getent passwd "$user" | cmp -s - "$state/$user.user"; then echo "remove account $user"; else echo "keep changed account $user"; fi
+        if same_identity passwd "$user" user; then echo "remove account $user"; else echo "keep changed account $user"; fi
     done
     for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
         if [ -d "$dir" ] && [ ! -f "$state/keep-${dir##*/}" ]; then echo "remove snapshots in $dir"; fi

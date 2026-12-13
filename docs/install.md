@@ -19,16 +19,16 @@ On a legacy host the package uses Upstart when available, otherwise a SysV scrip
 
 ## Install
 
-For automatic DEB selection, verify `diagnosis-offline.sh` against the signed manifest first. Run these commands from a trusted private directory. The script reads distribution metadata and dpkg architecture locally. It checks the selected package against an embedded SHA-256 digest before extracting anything. It does not download files or configure repositories.
+For automatic DEB or RPM selection, verify `diagnosis-offline.sh` against the signed manifest first. Run these commands from a trusted private directory. The script reads distribution metadata and native package architecture locally. It checks the selected package against an embedded SHA-256 digest before extracting anything. It does not download files or configure repositories.
 
 ```sh
 sh ./diagnosis-offline.sh --print-package
-# Copy the requested DEB into this directory.
+# Copy the requested package into this directory.
 sudo sh ./diagnosis-offline.sh --preflight
 sudo sh ./diagnosis-offline.sh --install
 ```
 
-Use `--no-start` for a staged installation. Use `--upgrade ./PREVIOUS.deb` with an independently verified previous DEB for rollback. Unsupported systems stop before installation.
+Use `--no-start` for a staged installation. Use `--upgrade ./PREVIOUS.deb` or `--upgrade ./PREVIOUS.rpm` with an independently verified previous package for rollback. Unsupported systems stop before installation.
 
 Example for Ubuntu 22.04 on x86-64, using a directory containing the matching release download.
 
@@ -124,3 +124,17 @@ ansible-playbook -i inventory deploy/ansible/site.yml -e diagnosis_state=absent
 ```
 
 The last command removes the package from the selected hosts. Use `--limit` to restrict the inventory. Run `sh deploy/ansible/test.sh` from the repository root after building the release to check installation and removal in an offline Debian 12 container. This test uses the community.docker connection plugin.
+
+## Rocky Linux and AlmaLinux
+
+Run `make release rpm` with Docker to build the complete release. The RPM target adds six packages to the manifest and updates the offline selector. Use the same major release and architecture as the target host. Rocky Linux and AlmaLinux share each EL build.
+
+| Major | RPM suffix | Service |
+| --- | --- | --- |
+| 8 | el8.x86_64 or el8.aarch64 | systemd with a static account |
+| 9 | el9.x86_64 or el9.aarch64 | systemd with DynamicUser |
+| 10 | el10.x86_64 or el10.aarch64 | systemd with DynamicUser |
+
+Use the verified offline installer above from the release directory. RPM preflight runs a test transaction. The actual transaction checks paths in the pre-install script. Dependencies including systemd must already be present. The release manifest covers the original RPM files. Use independently verified originals for offline rollback. Run `sudo /usr/lib/diagnosis/admin --verify` and check the service after installation. Review the [optional SELinux policy](security.md) before enabling it. For removal use `sudo rpm -e agent-diagnostic`.
+
+Run `sh deploy/rpm/test-matrix.sh arm64` or substitute `amd64` on an x86-64 build host. The tests use distribution containers with the host kernel. They cover installation, reinstallation, agent startup, key preservation, symlink rejection and removal. Boot, timers and SELinux enforcement on a native EL host require separate validation.
