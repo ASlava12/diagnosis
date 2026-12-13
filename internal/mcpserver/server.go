@@ -102,6 +102,20 @@ func NewServer(opts Options) *mcp.Server {
 }
 
 var descriptions = map[string]string{
+	"get_oom_events":           "Kernel OOM kill count and recent delta when history is available.",
+	"get_blocked_processes":    "Processes in uninterruptible sleep.",
+	"get_zombie_processes":     "Exited processes awaiting reaping.",
+	"get_cpu_throttling":       "Visible root cgroup CPU throttling counters.",
+	"get_memory_fragmentation": "Free buddy allocator blocks by NUMA zone and order.",
+	"get_network_errors":       "Aggregate drops, errors and TCP retransmissions.",
+	"get_conntrack_usage":      "Connection tracking capacity and usage.",
+	"get_disk_latency":         "Mean read and write completion time since device creation.",
+	"get_filesystem_errors":    "Available ext4 error counts.",
+	"get_kernel_taint":         "Linux kernel taint bit mask.",
+	"get_entropy":              "Available kernel entropy in bits.",
+	"get_time_drift":           "Local chrony tracking offset and frequency estimates.",
+
+	"get_agent_status":        "Daemon version, memory, uptime, isolation and snapshot freshness.",
 	"list_failed_services":    "Failed systemd services in the last snapshot.",
 	"get_service_status":      "Service state and available resource counters, optionally filtered by exact unit name.",
 	"get_service_resources":   "Systemd unit memory, tasks and cumulative CPU time where accounting is enabled.",

@@ -45,6 +45,18 @@ template() {
     install -m "$3" "$lib/$1" "$2"
     record "$2" "$1"
 }
+if [ "${DIAG_NO_START:-0}" = 1 ] && [ -z "${2:-}" ]; then
+    if $legacy; then
+        if upstart || [ -x /sbin/initctl ]; then
+            sed '/^start on /d' "$lib/upstart" > /etc/init/agent-diagnostic.conf
+            chmod 644 /etc/init/agent-diagnostic.conf
+            record /etc/init/agent-diagnostic.conf upstart
+        else
+            template sysv /etc/init.d/agent-diagnostic 755
+        fi
+    elif [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+    exit 0
+fi
 if $legacy; then
     if [ -d /etc/cron.d ]; then template cron /etc/cron.d/diagnosis 644; fi
     if upstart || { [ -x /sbin/initctl ] && [ -d /etc/init ] && [ "$(cat /proc/1/comm)" != init ]; }; then

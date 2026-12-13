@@ -13,6 +13,9 @@ import (
 
 // Service wires together fixed diagnostic sources.
 type Service struct {
+	LinuxOnly                          bool
+	Version                            string
+	runtimeState                       *runtimeState
 	Sandbox                            string
 	Compact                            bool
 	Warning, Critical, PressureWarning float64
@@ -44,7 +47,7 @@ func DefaultService(maxOutput int64) *Service {
 	}
 	defaults := codemode.DefaultLimits()
 	roots := []string{"/proc", "/sys", "/etc", "/usr/lib", snapshot.Directory, snapshot.StatusDir, snapshot.DockerDir}
-	return &Service{
+	return &Service{runtimeState: newRuntimeState(),
 		FS:           NewSafeFS(roots...),
 		SnapshotFile: snapshot.File,
 		UtilityRoot:  "/",
@@ -72,6 +75,7 @@ func simple(fn func(context.Context) (any, error)) handler {
 // Both MCP and Code Mode dispatch exclusively through this registry.
 func (s *Service) registry() map[string]handler {
 	tools := map[string]handler{
+		"get_agent_status":    simple(s.agentStatus),
 		"get_health_summary":  simple(s.health),
 		"get_disk_inodes":     s.inodes,
 		"list_processes":      s.ListProcesses,

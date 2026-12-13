@@ -25,15 +25,14 @@ func (s *Service) Temperatures(ctx context.Context) (any, error) {
 			continue
 		}
 		item := map[string]any{
-			"name":     filepath.Base(dir),
-			"source":   "thermal_zone",
-			"type":     s.readTrim(filepath.Join(dir, "type")),
-			"celsius":  float64(val) / 1000,
-			"max":      divideSignedInt(s.readTrim(filepath.Join(dir, "policy", "max_state"))),
-			"crit":     divideSignedInt(s.readTrim(filepath.Join(dir, "crit_temp"))),
-			"passive":  divideSignedInt(s.readTrim(filepath.Join(dir, "passive"))),
-			"trip":     divideSignedInt(s.readTrim(filepath.Join(dir, "trip_point_0_temp"))),
-			"sys_path": dir,
+			"name":    filepath.Base(dir),
+			"source":  "thermal_zone",
+			"type":    s.readTrim(filepath.Join(dir, "type")),
+			"celsius": float64(val) / 1000,
+			"max":     divideSignedInt(s.readTrim(filepath.Join(dir, "policy", "max_state"))),
+			"crit":    divideSignedInt(s.readTrim(filepath.Join(dir, "crit_temp"))),
+			"passive": divideSignedInt(s.readTrim(filepath.Join(dir, "passive"))),
+			"trip":    divideSignedInt(s.readTrim(filepath.Join(dir, "trip_point_0_temp"))),
 		}
 		temps = append(temps, compactMap(item))
 	}

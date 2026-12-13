@@ -22,12 +22,11 @@ func (s *Service) Interfaces(ctx context.Context) (any, error) {
 		}
 		dir := filepath.Join(root, name)
 		item := map[string]any{
-			"name":      name,
+			"name":      safeLabel(name),
 			"ifindex":   parseUint(s.readTrim(filepath.Join(dir, "ifindex"))),
 			"operstate": s.readTrim(filepath.Join(dir, "operstate")),
 			"mtu":       parseSignedInt(s.readTrim(filepath.Join(dir, "mtu"))),
 			"carrier":   s.readTrim(filepath.Join(dir, "carrier")) == "1",
-			"sys_path":  dir,
 		}
 		if speed := s.readTrim(filepath.Join(dir, "speed")); speed != "" && speed != "-1" {
 			item["speed_mbps"] = parseSignedInt(speed)

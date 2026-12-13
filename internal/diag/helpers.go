@@ -77,7 +77,8 @@ func toFloat(v any) (float64, bool) {
 		f, err := x.Float64()
 		return f, err == nil
 	case string:
-		return parseFloat(x), x != ""
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f, err == nil
 	default:
 		return 0, false
 	}

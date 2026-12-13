@@ -39,7 +39,15 @@ func (s *Service) capabilities(ctx context.Context) (any, error) {
 		}
 	}
 	out["init"] = init
-	out["sandbox"] = s.Sandbox
+	maps.Copy(out, s.isolation())
+	out["metrics"] = s.metrics()
+	return out, nil
+}
+func (s *Service) isolation() result {
+	out := result{"sandbox": s.Sandbox}
+	if v := s.sys("fs/selinux/enforce"); v != "" {
+		out["selinux_enforce"] = v
+	}
 	for _, line := range strings.Split(s.proc("self/status"), "\n") {
 		k, v, _ := strings.Cut(line, ":")
 		switch k {
@@ -58,8 +66,7 @@ func (s *Service) capabilities(ctx context.Context) (any, error) {
 	if strings.Count(label, ":") >= 3 {
 		out["selinux_context"] = label
 	}
-	out["metrics"] = s.metrics()
-	return out, nil
+	return out
 }
 
 // Probe only conventional controller paths. In hybrid layouts, merge by

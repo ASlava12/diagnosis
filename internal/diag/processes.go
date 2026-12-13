@@ -64,7 +64,7 @@ func (s *Service) ListProcesses(ctx context.Context, rawArgs map[string]any) (an
 		if proc.PID == 0 {
 			continue
 		}
-		if !matchesFilter(processToMap(proc), where) {
+		if len(where) > 0 && !matchesFilter(processToMap(proc), where) {
 			continue
 		}
 		procs = append(procs, proc)
@@ -208,6 +208,8 @@ func (s *Service) readProcess(ctx context.Context, pid int, hz float64, uptimeSe
 			p.ETimeSeconds = elapsed
 		}
 	}
+	p.Name = safeLabel(p.Name)
+	p.User = safeLabel(p.User)
 	return p
 }
 

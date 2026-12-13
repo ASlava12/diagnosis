@@ -31,6 +31,9 @@ func (o *output) Write(p []byte) (int, error) {
 type command func(string, ...string) ([]byte, int)
 
 func run(path string, args ...string) ([]byte, int) {
+	if !snapshot.TrustedExecutable(path) {
+		return nil, -1
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)

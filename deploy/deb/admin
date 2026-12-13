@@ -1,0 +1,95 @@
+#!/bin/sh
+# Offline administrator CLI. Never installed as an MCP command.
+@COMMON@
+[ "$(id -u)" = 0 ]
+unit=agent-diagnostic.service
+running() {
+    if [ -d /run/systemd/system ]; then systemctl is-active --quiet "$unit"
+    elif upstart; then initctl status agent-diagnostic | grep -q start/running
+    elif [ -x /etc/init.d/agent-diagnostic ]; then start-stop-daemon --stop --test --quiet --user agent-diagnostic --exec "$lib/agent-diagnostic"
+    else return 1; fi
+}
+stable() {
+    if ! $active; then return 0; fi
+    sleep 2
+    running || return 1
+    sleep 2
+    running || return 1
+    if [ -d /run/systemd/system ]; then
+        [ "$(systemctl show -p NRestarts --value "$unit")" = 0 ]
+    fi
+}
+verify() {
+    managed || return 1
+    if [ -f "$state/uninstall" ]; then
+        for f in "$state"/agent-diagnostic.sum "$state"/diagnosis-smart.sum "$state"/*.service.sum "$state"/*.timer.sum "$state"/uninstall-diagnosis.sum; do
+            sha256sum -c "$f" || return 1
+        done
+    else
+        sha256sum -c "$lib/manifest.sha256" || return 1
+    fi
+}
+preview() {
+    managed
+    if [ ! -f "$state/uninstall" ]; then dpkg-query -L agent-diagnostic | while read -r p; do if [ -f "$p" ]; then echo "package $p"; fi; done; fi
+    for sum in "$state"/*.sum; do
+        [ -f "$sum" ] || continue
+        path=$(cut -c67- "$sum")
+        if [ ! -L "$path" ] && sha256sum -c --status "$sum"; then echo "remove $path"; else echo "keep changed or absent $path"; fi
+    done
+    for user in agent-diagnostic diagnosis-status; do
+        [ -f "$state/$user.user" ] || continue
+        if getent passwd "$user" | cmp -s - "$state/$user.user"; then echo "remove account $user"; else echo "keep changed account $user"; fi
+    done
+    for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
+        if [ -d "$dir" ] && [ ! -f "$state/keep-${dir##*/}" ]; then echo "remove snapshots in $dir"; fi
+    done
+    if [ -f "$state/selinux" ]; then echo "remove SELinux module diagnosis"; fi
+    echo "stop managed services and timers, remove startup links and installer records"
+}
+case "${1:-}" in
+ --verify) verify ;;
+ --dry-run) preview ;;
+ --check-removed)
+    found=0
+    for p in "$state" "$lib" "$conf" /usr/local/bin/agent-diagnostic /usr/local/bin/diagnosis-smart /usr/local/sbin/uninstall-diagnosis /etc/init/agent-diagnostic.conf /etc/init.d/agent-diagnostic /etc/cron.d/diagnosis /run/diagnosis /run/diagnosis-* /etc/sysusers.d/diagnosis.conf /etc/systemd/system/diagnosis-* /etc/systemd/system/agent-diagnostic.service* /etc/systemd/system/*.wants/diagnosis-*.timer /etc/systemd/system/*.wants/agent-diagnostic.service /lib/systemd/system/agent-diagnostic.service /lib/systemd/system/diagnosis-*; do
+        if present "$p"; then echo "review $p"; found=1; fi
+    done
+    for user in agent-diagnostic diagnosis-status; do
+        if getent passwd "$user" >/dev/null || getent group "$user" >/dev/null; then echo "review identity $user"; found=1; fi
+    done
+    exit "$found" ;;
+ --preflight)
+    [ "$(dpkg-deb -f "$2" Package)" = agent-diagnostic ]
+    [ "$(dpkg-deb -f "$2" Architecture)" = "$(dpkg --print-architecture)" ]
+    dpkg --no-act -i "$2"
+    tmp=$(mktemp -d)
+    trap 'find "$tmp" -depth -delete' EXIT
+    dpkg-deb -e "$2" "$tmp"
+    grep -q preflight "$tmp/preinst"
+    if managed; then test ! -f "$state/uninstall"; else sh "$tmp/preinst" preflight; fi
+    echo "Package architecture, dependencies and installation paths checked" ;;
+ --upgrade-deb)
+    managed
+    [ ! -f "$state/uninstall" ]
+    [ "$#" = 3 ]
+    old=$(dpkg-query -W -f='${Version}' agent-diagnostic)
+    [ "$(dpkg-deb -f "$3" Version)" = "$old" ]
+    for deb in "$2" "$3"; do
+        [ "$(dpkg-deb -f "$deb" Package)" = agent-diagnostic ]
+        [ "$(dpkg-deb -f "$deb" Architecture)" = "$(dpkg --print-architecture)" ]
+        [ "${old##*+}" = "$(dpkg-deb -f "$deb" Version | sed 's/.*+//')" ]
+    done
+    active=false
+    if running; then active=true; fi
+    if dpkg -i "$2" && verify && stable; then exit 0; fi
+    echo "Upgrade failed, restoring previous package" >&2
+    dpkg -i "$3"
+    if $active && ! running; then
+        if [ -d /run/systemd/system ]; then systemctl restart "$unit"
+        elif upstart; then initctl start agent-diagnostic
+        else /etc/init.d/agent-diagnostic start; fi
+    fi
+    exit 1 ;;
+ *) echo "Use --preflight DEB, --upgrade-deb NEW PREVIOUS, --verify, --dry-run or --check-removed" >&2; exit 2 ;;
+esac

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -18,11 +19,31 @@ func lockDown() error {
 		return err
 	}
 	// Invalid pointers keep startup probes harmless even if the filter fails.
-	if _, _, e := unix.RawSyscall(unix.SYS_EXECVE, 0, 0, 0); e != unix.EPERM {
+	if _, _, e := syscall.AllThreadsSyscall(unix.SYS_EXECVE, 0, 0, 0); e != unix.EPERM {
 		return fmt.Errorf("execve probe: %v", e)
 	}
-	if _, _, e := unix.RawSyscall(unix.SYS_OPENAT, 0, 0, unix.O_WRONLY); e != unix.EPERM {
+	if _, _, e := syscall.AllThreadsSyscall(unix.SYS_OPENAT, 0, 0, unix.O_WRONLY); e != unix.EPERM {
 		return fmt.Errorf("write probe: %v", e)
+	}
+	tasks, err := os.ReadDir("/proc/self/task")
+	if err != nil || len(tasks) == 0 {
+		return fmt.Errorf("cannot audit threads: %v", err)
+	}
+	for _, task := range tasks {
+		data, e := os.ReadFile("/proc/self/task/" + task.Name() + "/status")
+		if os.IsNotExist(e) {
+			continue
+		}
+		if e != nil {
+			return e
+		}
+		// Vintage kernels may not expose either field.
+		for _, line := range strings.Split(string(data), "\n") {
+			k, v, _ := strings.Cut(line, ":")
+			if k == "Seccomp" && strings.TrimSpace(v) != "2" || k == "NoNewPrivs" && strings.TrimSpace(v) != "1" {
+				return fmt.Errorf("thread %s failed %s check", task.Name(), k)
+			}
+		}
 	}
 	return nil
 }

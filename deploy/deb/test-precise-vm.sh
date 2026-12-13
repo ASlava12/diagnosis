@@ -37,9 +37,11 @@ set -eu
 initctl version
 if [ -s /previous.deb ]; then
     dpkg -i /previous.deb
+    if [ -d /var/lib/diagnosis-installer ]; then touch /tmp/managed; fi
     sha256sum /etc/agent-diagnostic/keys.txt >/tmp/baseline
 fi
 dpkg -i /agent.deb
+if [ -s /previous.deb ]; then sha256sum -c /tmp/baseline; fi
 sleep 5
 /usr/lib/diagnosis/collect status
 grep -q '"manager":"upstart"' /run/diagnosis-status/status.json
@@ -48,7 +50,7 @@ initctl status agent-diagnostic | grep start/running
 bash -c 'exec 3<>/dev/tcp/127.0.0.1/8443; printf "GET /healthz HTTP/1.0\r\n\r\n" >&3; cat <&3' | grep '200 OK'
 dpkg -r agent-diagnostic
 for p in /etc/init/agent-diagnostic.conf /etc/cron.d/diagnosis /var/lib/diagnosis-installer /run/diagnosis*; do test ! -e "$p"; done
-if [ -s /previous.deb ]; then
+if [ -s /previous.deb ] && [ ! -e /tmp/managed ]; then
     sha256sum -c /tmp/baseline
     getent passwd agent-diagnostic >/dev/null
 else

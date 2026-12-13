@@ -13,6 +13,7 @@ func (s *Service) metrics() []string {
 	maps.Copy(all, s.optionalTools())
 	maps.Copy(all, s.linuxTools(""))
 	maps.Copy(all, s.platformTools())
+	maps.Copy(all, s.advanced(""))
 	return slices.Sorted(maps.Keys(all))
 }
 
@@ -30,6 +31,10 @@ func (s *Service) Tools() []string {
 func (s *Service) Call(ctx context.Context, name string, args result) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if s.runtimeState != nil {
+		s.runtimeState.active.Add(1)
+		defer s.runtimeState.active.Add(-1)
 	}
 	if s.Compact {
 		switch name {
@@ -61,6 +66,9 @@ func (s *Service) dispatch(ctx context.Context, name string, args result) (any, 
 	}
 	fn := s.registry()[name]
 	if fn == nil {
+		fn = s.advanced(name)[name]
+	}
+	if fn == nil {
 		fn = s.optionalTools()[name]
 	}
 	if fn == nil {
@@ -72,7 +80,7 @@ func (s *Service) dispatch(ctx context.Context, name string, args result) (any, 
 	if fn == nil {
 		return nil, fmt.Errorf("unknown metric %q", name)
 	}
-	return fn(ctx, args)
+	return s.cached(ctx, name, args, fn)
 }
 
 // The DSL reaches the same bounded diagnostics in both presentation modes.

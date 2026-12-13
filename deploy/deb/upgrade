@@ -1,0 +1,36 @@
+managed
+[ -f "$state/uninstall" ]
+exec 9<"$state"
+flock -n 9
+active=false
+if [ -d /run/systemd/system ] && systemctl is-active --quiet agent-diagnostic; then active=true; fi
+backup=$(mktemp -d /usr/local/bin/.diagnosis.XXXXXXXX)
+cleanup_update() { find "$backup" -depth -delete; }
+trap cleanup_update EXIT
+for name in agent-diagnostic diagnosis-smart; do
+    sha256sum -c "$state/$name.sum"
+    cp -p "/usr/local/bin/$name" "$backup/$name"
+    install -m 755 "$name-linux-$arch" "$backup/$name.new"
+done
+restore_update() {
+    for name in agent-diagnostic diagnosis-smart; do
+        mv -f "$backup/$name" "/usr/local/bin/$name"
+        record "/usr/local/bin/$name" "$name"
+    done
+    if $active; then systemctl restart agent-diagnostic; fi
+    cleanup_update
+    echo "Restored previous binaries" >&2
+}
+trap restore_update EXIT
+for name in agent-diagnostic diagnosis-smart; do
+    mv -f "$backup/$name.new" "/usr/local/bin/$name"
+    record "/usr/local/bin/$name" "$name"
+done
+if $active; then
+    systemctl restart agent-diagnostic
+    sleep 4
+    systemctl is-active --quiet agent-diagnostic
+    test "$(systemctl show -p NRestarts --value agent-diagnostic)" = 0
+fi
+trap cleanup_update EXIT
+exit 0

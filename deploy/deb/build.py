@@ -6,11 +6,12 @@ import os
 from pathlib import Path
 import re
 import tarfile
+from sbom import write_sbom
 
 dist = Path('dist')
 out = dist / 'release'
 out.mkdir(parents=True, exist_ok=True)
-version = os.environ.get('VERSION', '0.6.0').removeprefix('v')
+version = os.environ.get('VERSION', '0.7.0').removeprefix('v')
 if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
     raise ValueError('expected version x.y.z')
 epoch = int(os.environ.get('SOURCE_DATE_EPOCH', '0'))
@@ -34,7 +35,9 @@ def archive(files):
             info.mode = mode
             info.uname = info.gname = 'root'
             tar.addfile(info, io.BytesIO(data))
-    return gzip.compress(stream.getvalue(), compresslevel=6, mtime=epoch)
+    data = gzip.compress(stream.getvalue(), compresslevel=6, mtime=epoch)
+    # Normalize gzip OS byte across Python versions and build hosts.
+    return data[:9] + b'\xff' + data[10:]
 
 def member(name, data):
     header = f'{name:<16}{epoch:<12}{0:<6}{0:<6}{"100644":<8}{len(data):<10}`\n'
@@ -60,6 +63,9 @@ def package(release, arch, binaries):
             if p.suffix in ('.service', '.timer'):
                 files[('usr/' if release=='26.04' else '')+'lib/systemd/system/'+p.name] = (p.read_bytes().replace(b'/usr/local/bin/',b'/usr/lib/diagnosis/'),0o644)
         files['usr/share/doc/agent-diagnostic/devices.conf.example'] = (Path('deploy/systemd/devices.conf.example').read_bytes().replace(b'/usr/local/bin/', b'/usr/lib/diagnosis/'),0o644)
+    files['usr/lib/diagnosis/admin'] = (admin.encode(),0o755)
+    manifest = ''.join(f'{hashlib.sha256(data).hexdigest()}  /{name}\n' for name,(data,_) in sorted(files.items()) if not name.startswith("usr/share/doc/"))
+    files['usr/lib/diagnosis/manifest.sha256'] = (manifest.encode(),0o644)
     ver = f'{version}-1+ubuntu{release}'
     control = f"""Package: agent-diagnostic
 Version: {ver}
@@ -80,6 +86,12 @@ Description: Read-only diagnostic MCP service for Ubuntu {release}
     path.write_bytes(b'!<arch>\n'+member('debian-binary',b'2.0\n')+member('control.tar.gz',archive(metadata))+member('data.tar.gz',archive(files)))
     products.append(path)
 
+admin = Path('deploy/deb/admin').read_text().replace('@COMMON@',Path('deploy/deb/common').read_text().replace('@RELEASE@','admin'))
+admin_path = out/'diagnosis-admin.sh'
+admin_path.write_text(admin)
+admin_path.chmod(0o755)
+products.append(admin_path)
+
 def standalone():
     files = {'usr/local/bin/'+n: None for n in ('agent-diagnostic','diagnosis-smart')}
     for p in sorted(Path('deploy/systemd').iterdir()):
@@ -87,6 +99,14 @@ def standalone():
             files['etc/systemd/system/'+p.name] = p
     common = Path('deploy/deb/common').read_text().replace('@RELEASE@','systemd')
     script = Path('deploy/deb/standalone').read_text()
+    checks = []
+    for arch in ['amd64','arm64']:
+        checks.append(f'if [ "$arch" = {arch} ]; then')
+        for name in ['agent-diagnostic','diagnosis-smart']:
+            binary = dist/f'{name}-linux-{arch}'
+            checks.append(f'    echo "{hashlib.sha256(binary.read_bytes()).hexdigest()}  {binary.name}" | sha256sum -c -')
+        checks.append('fi')
+    script = script.replace('@ADMIN@',admin).replace('@HASHES@','\n'.join(checks)).replace('@UPGRADE@',Path('deploy/deb/upgrade').read_text())
     copy, discard = [], []
     files['usr/local/sbin/uninstall-diagnosis'] = 'uninstall'
     for name,p in files.items():
@@ -123,4 +143,7 @@ for arch in ('amd64','arm64'):
         if release=='12.04' and arch!='amd64':
             continue
         package(release,arch,binaries)
+inventory = out/'diagnosis.cdx.json'
+write_sbom(inventory, [p for p in products if '-linux-' in p.name], version)
+products.append(inventory)
 (out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in sorted(products)))

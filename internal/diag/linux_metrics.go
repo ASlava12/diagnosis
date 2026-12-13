@@ -250,7 +250,7 @@ func (s *Service) health(ctx context.Context) (any, error) {
 		checks[name] = []string{"unknown", "ok", "warning", "critical"}[level]
 		worst = max(worst, level)
 		if level >= 2 {
-			issues = append(issues, result{"resource": name, "severity": checks[name], "detail": detail})
+			issues = append(issues, result{"resource": name, "component": name, "reason": detail, "severity": checks[name], "detail": detail, "evidence": result{"observation": detail}, "recommendation": recommendation(name)})
 		}
 	}
 	warn, crit, psi := s.Warning, s.Critical, s.PressureWarning
@@ -272,9 +272,15 @@ func (s *Service) health(ctx context.Context) (any, error) {
 			level = 3
 		}
 		record(name, level, fmt.Sprintf("%.1f%% used", v))
+		if level >= 2 {
+			issues[len(issues)-1]["evidence"] = result{"used_percent": v, "warning_percent": warn, "critical_percent": crit}
+		}
 	}
 	for _, k := range []string{"memory", "filesystems", "smart", "raid", "pressure", "temperature", "systemd", "docker"} {
 		checks[k] = "unknown"
+	}
+	if s.LinuxOnly {
+		delete(checks, "docker")
 	}
 	mem, _ := s.Memory(ctx)
 	m := mem.(result)
@@ -325,6 +331,15 @@ func (s *Service) health(ctx context.Context) (any, error) {
 			}
 		}
 		record("temperature", level, "sensor reached its critical threshold")
+	}
+	if data := s.oomEvents(); data != nil {
+		if delta, ok := data["oom_kills_delta"].(uint64); ok && delta > 0 {
+			record("oom", 3, "recent out-of-memory kills")
+			issues[len(issues)-1]["evidence"] = data
+		}
+	}
+	if data := s.conntrack(); data != nil {
+		usage("conntrack", data["used_percent"].(float64))
 	}
 	s.cachedHealth(record)
 	overall := []string{"unknown", "ok", "warning", "critical"}[worst]

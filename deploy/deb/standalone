@@ -8,18 +8,34 @@ case "$(uname -m)" in
     *) exit 2 ;;
 esac
 for name in agent-diagnostic diagnosis-smart; do test -s "$name-linux-$arch"; done
-state=/var/lib/diagnosis-installer
+@COMMON@
+@HASHES@
+case "${1:-}" in
+    --upgrade)
+@UPGRADE@
+        ;;
+    --no-start) export DIAG_NO_START=1 ;;
+    --preflight) ;;
+    "") ;;
+    *) exit 2 ;;
+esac
 test -d /etc/systemd/system
 absent_path=/usr/local/sbin/uninstall-diagnosis
 [ ! -e "$absent_path" ] && [ ! -L "$absent_path" ] || exit 1
 (
-    set -- install
+    if [ "${1:-}" = --preflight ]; then set -- preflight; else set -- install; fi
 @PREINST@
 )
+if [ "${1:-}" = --preflight ]; then exit 0; fi
 umask 077
 cat >"$state/uninstall" <<'REMOVE_DIAGNOSIS'
 #!/bin/sh
 set -eu
+if [ "${1:-}" = --dry-run ]; then
+@ADMIN@
+    exit 0
+fi
+[ "$#" = 0 ] || exit 2
 uninstall() {
     (
         set -- remove

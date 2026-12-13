@@ -6,7 +6,14 @@ set -- dist/release/agent-diagnostic_*ubuntu"${release}_${arch}".deb
 test "$#" = 1
 docker run -e DIAG_TEST_START --platform "linux/$arch" --network none --rm -i "ubuntu:$release" sh -ec '
 cat >/tmp/agent.deb
+admin=/tmp/diagnosis-admin
+dpkg-deb --fsys-tarfile /tmp/agent.deb | tar -xOf - ./usr/lib/diagnosis/admin > "$admin"
+chmod 700 "$admin"
+"$admin" --preflight /tmp/agent.deb
+test ! -e /var/lib/diagnosis-installer
 dpkg -i /tmp/agent.deb
+"$admin" --verify
+"$admin" --dry-run
 test -x /usr/lib/diagnosis/agent-diagnostic
 test -x /usr/lib/diagnosis/diagnosis-smart
 test "$(stat -c %a /etc/agent-diagnostic/client.key)" = 600
@@ -35,6 +42,7 @@ done
 touch /run/diagnosis/smart.json /run/diagnosis-status/status.json /run/diagnosis-docker/status.json
 dpkg -r agent-diagnostic
 test ! -e /usr/lib/diagnosis/agent-diagnostic
+"$admin" --check-removed
 test ! -e /etc/init/agent-diagnostic.conf
 test ! -e /etc/init.d/agent-diagnostic
 test ! -e /etc/cron.d/diagnosis

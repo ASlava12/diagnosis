@@ -21,6 +21,7 @@ const fingerprintKey ctxKey = iota
 // Store holds non-reversible representations of accepted API keys.
 type Store struct {
 	entries []entry
+	linux   map[string]bool
 }
 
 type entry struct {
@@ -30,11 +31,18 @@ type entry struct {
 
 // New builds a store from raw or "sha256:<hex>" key strings.
 func New(keys []string) (*Store, error) {
-	s := &Store{}
+	s := &Store{linux: map[string]bool{}}
 	for _, raw := range keys {
 		key := strings.TrimSpace(raw)
 		if key == "" || strings.HasPrefix(key, "#") {
 			continue
+		}
+		limited := strings.HasPrefix(key, "linux:")
+		if limited {
+			key = strings.TrimSpace(strings.TrimPrefix(key, "linux:"))
+			if !strings.HasPrefix(key, "sha256:") {
+				return nil, errors.New("linux scope requires sha256")
+			}
 		}
 		lower := strings.ToLower(key)
 		if strings.HasPrefix(lower, "sha256:") {
@@ -47,15 +55,25 @@ func New(keys []string) (*Store, error) {
 			if len(hashBytes) != sha256.Size {
 				return nil, fmt.Errorf("invalid sha256 key %q: expected %d bytes, got %d", redact(key), sha256.Size, len(hashBytes))
 			}
+			id := hex.EncodeToString(hashBytes)
+			if _, ok := s.linux[id]; ok {
+				return nil, errors.New("duplicate key")
+			}
+			s.linux[id] = limited
 			s.entries = append(s.entries, entry{
-				id:   "sha256:" + hashStr[:8],
+				id:   id,
 				hash: hashBytes,
 			})
 			continue
 		}
 		sum := sha256.Sum256([]byte(key))
+		id := hex.EncodeToString(sum[:])
+		if _, ok := s.linux[id]; ok {
+			return nil, errors.New("duplicate key")
+		}
+		s.linux[id] = false
 		s.entries = append(s.entries, entry{
-			id:   "sha256:" + hex.EncodeToString(sum[:])[:8],
+			id:   id,
 			hash: sum[:],
 		})
 	}
@@ -88,6 +106,13 @@ func (s *Store) verify(key string) string {
 
 // Authenticate extracts the key from Authorization Bearer or X-API-Key.
 func (s *Store) Authenticate(r *http.Request) (string, error) {
+	id, err := s.credential(r)
+	if err != nil {
+		return "", err
+	}
+	return "sha256:" + id[:8], nil
+}
+func (s *Store) credential(r *http.Request) (string, error) {
 	if s == nil {
 		return "", errors.New("no API keys configured")
 	}
@@ -110,14 +135,25 @@ func (s *Store) Authenticate(r *http.Request) (string, error) {
 }
 
 // Middleware returns require-auth for protected MCP endpoints.
-func (s *Store) Middleware(next http.Handler) http.Handler {
+func (s *Store) HasLinuxScope() bool {
+	for _, v := range s.linux {
+		if v {
+			return true
+		}
+	}
+	return false
+}
+func (s *Store) Middleware(next http.Handler) http.Handler { return s.Scoped(next, nil) }
+func (s *Store) Scoped(next, linux http.Handler) http.Handler {
+	slots := map[string]chan struct{}{}
 	// Allocate buckets only for configured keys. Untrusted requests never grow this map.
 	buckets := make(map[string]*rate.Limiter, len(s.entries))
 	for _, e := range s.entries {
+		slots[e.id] = make(chan struct{}, 8)
 		buckets[e.id] = rate.NewLimiter(10, 40)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id, err := s.Authenticate(r)
+		id, err := s.credential(r)
 		if err != nil {
 			w.Header().Set("WWW-Authenticate", "Bearer realm=\"agent-diagnostic\"")
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -128,7 +164,25 @@ func (s *Store) Middleware(next http.Handler) http.Handler {
 			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(ContextFromFingerprint(r.Context(), id)))
+		if r.Method == http.MethodPost {
+			select {
+			case slots[id] <- struct{}{}:
+				defer func() { <-slots[id] }()
+			default:
+				w.Header().Set("Retry-After", "1")
+				http.Error(w, "key busy", 429)
+				return
+			}
+		}
+		target := next
+		if s.linux[id] {
+			target = linux
+		}
+		if target == nil {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		target.ServeHTTP(w, r.WithContext(ContextFromFingerprint(r.Context(), "sha256:"+id[:8])))
 	})
 }
 

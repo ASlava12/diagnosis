@@ -9,8 +9,9 @@ import (
 )
 
 type point struct {
-	Read    uint64 `json:"disk_read_bytes_total"`
-	Written uint64 `json:"disk_written_bytes_total"`
+	OOMPlusOne uint64 `json:"-"`
+	Read       uint64 `json:"disk_read_bytes_total"`
+	Written    uint64 `json:"disk_written_bytes_total"`
 
 	Time      int64   `json:"unix"`
 	Load      float64 `json:"load1"`
@@ -50,6 +51,9 @@ func (s *Service) sample() {
 		}
 		p.Read += 512 * parseUint(f[5])
 		p.Written += 512 * parseUint(f[9])
+	}
+	if n, ok := v["oom_kill"].(uint64); ok {
+		p.OOMPlusOne = n + 1
 	}
 	p.SwapIn, _ = v["pswpin"].(uint64)
 	p.SwapOut, _ = v["pswpout"].(uint64)

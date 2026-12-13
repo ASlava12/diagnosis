@@ -32,7 +32,13 @@ func (s *Service) platformTools() map[string]handler {
 			return result{"readings": rows, "collected_at": st.Time, "age_seconds": int(time.Since(st.Time).Seconds())}, nil
 		})
 	}
+	if fn := out["get_clock_sync"]; fn != nil {
+		out["get_time_drift"] = fn
+	}
 	if len(st.Units) > 0 {
+		for i := range st.Units {
+			st.Units[i].Name = safeLabel(st.Units[i].Name)
+		}
 		var names []string
 		switch st.Manager {
 		case "", "systemd":
@@ -60,14 +66,20 @@ func (s *Service) platformTools() map[string]handler {
 			}
 		}
 	}
+	if s.LinuxOnly {
+		return out
+	}
 	containers := s.status(snapshot.DockerFile)
+	for i := range containers.Containers {
+		containers.Containers[i].Name = safeLabel(containers.Containers[i].Name)
+	}
 	if len(containers.Containers) > 0 {
 		out["list_containers"] = simple(func(ctx context.Context) (any, error) {
 			return result{"containers": containers.Containers, "collected_at": containers.Time}, nil
 		})
 	}
 	if s.FS != nil {
-		if rows := s.dockerGroups(); len(rows) > 0 {
+		if rows := s.cachedGroups(); len(rows) > 0 {
 			out["get_container_resources"] = simple(func(context.Context) (any, error) { return result{"containers": rows}, nil })
 		}
 	}
@@ -98,6 +110,9 @@ func (s *Service) cachedHealth(record func(string, int, string)) {
 		} else {
 			record("systemd", 1, "")
 		}
+	}
+	if s.LinuxOnly {
+		return
 	}
 	if st := s.status(snapshot.DockerFile); len(st.Containers) > 0 {
 		level := 1

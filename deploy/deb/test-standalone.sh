@@ -1,10 +1,15 @@
 #!/bin/sh
 set -eu
 arch=$1
-tar -C dist/release -cf - install-diagnosis.sh "agent-diagnostic-linux-$arch" "diagnosis-smart-linux-$arch" |
+tar -C dist/release -cf - install-diagnosis.sh diagnosis-admin.sh "agent-diagnostic-linux-$arch" "diagnosis-smart-linux-$arch" |
 docker run --rm --platform "linux/$arch" --network none -i ubuntu:22.04 sh -ec '
 tar xf -
-sh install-diagnosis.sh
+sh install-diagnosis.sh --preflight
+test ! -e /var/lib/diagnosis-installer
+sh install-diagnosis.sh --no-start
+sh diagnosis-admin.sh --verify
+/usr/local/sbin/uninstall-diagnosis --dry-run
+sh install-diagnosis.sh --upgrade
 test -x /usr/local/bin/agent-diagnostic
 test -f /etc/systemd/system/diagnosis-status.timer
 if sh install-diagnosis.sh; then exit 1; fi

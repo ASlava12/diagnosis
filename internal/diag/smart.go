@@ -24,6 +24,9 @@ func (s *Service) installed(path string) bool {
 	if s.UtilityRoot == "" {
 		return false
 	}
+	if s.UtilityRoot == "/" {
+		return snapshot.TrustedExecutable(path)
+	}
 	info, err := os.Stat(filepath.Join(s.UtilityRoot, path))
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0
 }

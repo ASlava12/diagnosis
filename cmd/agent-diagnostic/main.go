@@ -26,7 +26,7 @@ import (
 	"github.com/ASlava12/diagnosis/internal/mcpserver"
 )
 
-var version = "0.6.0"
+var version = "0.7.0"
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
@@ -68,14 +68,24 @@ func main() {
 	if cfg.History {
 		svc.EnableHistory(watch)
 	}
-	mcpSrv := mcpserver.NewServer(mcpserver.Options{
-		WatchContext:   watch,
-		Name:           "agent-diagnostic",
-		Version:        version,
-		Diag:           svc,
-		CodeModeLimits: codemode.Limits{MaxSteps: cfg.MaxSteps, MaxIterations: cfg.MaxIterations, MaxResultItems: cfg.MaxResultItems, MaxDepth: cfg.MaxJSONDepth},
-	})
+	svc.Version = version
+	makeServer := func(svc *diag.Service) http.Handler {
+		mcpSrv := mcpserver.NewServer(mcpserver.Options{
+			WatchContext:   watch,
+			Name:           "agent-diagnostic",
+			Version:        version,
+			Diag:           svc,
+			CodeModeLimits: codemode.Limits{MaxSteps: cfg.MaxSteps, MaxIterations: cfg.MaxIterations, MaxResultItems: cfg.MaxResultItems, MaxDepth: cfg.MaxJSONDepth},
+		})
 
+		return transportHandler(cfg, logger, mcpSrv)
+	}
+	var restricted http.Handler
+	if keys.HasLinuxScope() {
+		limited := *svc
+		limited.LinuxOnly = true
+		restricted = makeServer(&limited)
+	}
 	mux := http.NewServeMux()
 	health := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -84,7 +94,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", health)
 	mux.HandleFunc("GET /readyz", health)
 
-	var rootHandler http.Handler = protectedHandler(cfg, keys, logger, mcpSrv)
+	var rootHandler http.Handler = keys.Scoped(makeServer(svc), restricted)
 	rootHandler = requestDeadline(cfg.RequestTimeout, rootHandler)
 	rootHandler = concurrencyLimit(cfg.MaxConcurrentRequests, cfg.MaxConcurrentStreams, rootHandler)
 	rootHandler = hostChecker(cfg.AllowedHosts, rootHandler)
@@ -145,7 +155,7 @@ func main() {
 	}
 }
 
-func protectedHandler(cfg *config.Config, keys *auth.Store, logger *slog.Logger, mcpSrv *mcp.Server) http.Handler {
+func transportHandler(cfg *config.Config, logger *slog.Logger, mcpSrv *mcp.Server) http.Handler {
 	inner := http.NewServeMux()
 	if cfg.Transport == "streamable" || cfg.Transport == "both" {
 		opts := &mcp.StreamableHTTPOptions{
@@ -166,7 +176,7 @@ func protectedHandler(cfg *config.Config, keys *auth.Store, logger *slog.Logger,
 		}
 		inner.Handle(cfg.SSEPath, mcp.NewSSEHandler(func(*http.Request) *mcp.Server { return mcpSrv }, opts))
 	}
-	return keys.Middleware(loggingMiddleware(logger, inner))
+	return loggingMiddleware(logger, inner)
 }
 
 func requestDeadline(timeout time.Duration, next http.Handler) http.Handler {
@@ -292,7 +302,7 @@ func loggingMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: 200}
 		next.ServeHTTP(rec, r)
-		logger.Info("http", "method", r.Method, "path", r.URL.Path, "status", rec.status, "duration_ms", time.Since(start).Milliseconds(), "key", auth.FingerprintFromContext(r.Context()), "query_len", strconv.Itoa(len(r.URL.RawQuery)))
+		logger.Info("http", "method", r.Method, "status", rec.status, "duration_ms", time.Since(start).Milliseconds(), "key", auth.FingerprintFromContext(r.Context()), "query_len", strconv.Itoa(len(r.URL.RawQuery)))
 	})
 }
 

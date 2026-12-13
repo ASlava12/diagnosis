@@ -24,3 +24,8 @@ func TestInvalidSnapshot(t *testing.T) {
 		t.Fatal("oversized snapshot accepted")
 	}
 }
+
+func FuzzSnapshot(f *testing.F) {
+	f.Add([]byte("{}"))
+	f.Fuzz(func(t *testing.T, b []byte) { _, _ = Decode(b, time.Now()) })
+}

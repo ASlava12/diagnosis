@@ -82,3 +82,54 @@ func TestLimitPerKey(t *testing.T) {
 		t.Fatal("expected independent key limits")
 	}
 }
+
+func TestScopedKeys(t *testing.T) {
+	if _, err := New([]string{"abc", "linux:" + HashKey("abc")}); err == nil {
+		t.Fatal("ambiguous roles")
+	}
+	s, err := New([]string{"linux:" + HashKey("limited"), "full"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := func(n int) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(n) })
+	}
+	h := s.Scoped(code(200), code(204))
+	for key, want := range map[string]int{"limited": 204, "full": 200, "unknown": 401} {
+		r := httptest.NewRequest("POST", "/mcp", nil)
+		r.Header.Set("X-API-Key", key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatal(w.Code)
+		}
+	}
+}
+
+func TestConcurrentKeyLimit(t *testing.T) {
+	s, _ := New([]string{"a", "b"})
+	release := make(chan struct{})
+	defer close(release)
+	started := make(chan struct{}, 8)
+	h := s.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-API-Key") == "a" {
+			started <- struct{}{}
+			<-release
+		}
+		w.WriteHeader(204)
+	}))
+	send := func(key string) int {
+		r := httptest.NewRequest("POST", "/mcp", nil)
+		r.Header.Set("X-API-Key", key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for range 8 {
+		go send("a")
+		<-started
+	}
+	if send("a") != 429 || send("b") != 204 {
+		t.Fatal("key isolation")
+	}
+}

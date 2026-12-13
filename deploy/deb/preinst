@@ -27,6 +27,7 @@ if [ "$1" != upgrade ]; then
         for path in /lib/systemd/system/"$unit" /usr/lib/systemd/system/"$unit" /etc/systemd/system/"$unit" /etc/systemd/system/*.wants/"$unit" /run/systemd/system/"$unit"; do absent "$path"; done
     done
 fi
+if [ "$1" = preflight ]; then echo "Installation paths available"; exit 0; fi
 mkdir -m 700 "$state"
 touch "$state/owned"
 if [ "$1" = upgrade ]; then
