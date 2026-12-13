@@ -14,9 +14,10 @@ func (s *Service) status(path string) snapshot.Status {
 		return v
 	}
 	b, err := s.FS.ReadFileLimited(path, snapshot.MaxBytes+1)
-	if err != nil || len(b) > snapshot.MaxBytes || json.Unmarshal(b, &v) != nil || v.Time.After(time.Now()) || time.Since(v.Time) > 5*time.Minute {
-		return snapshot.Status{}
+	if err != nil {
+		return v
 	}
+	v, _ = snapshot.DecodeStatus(b, path, time.Now())
 	return v
 }
 

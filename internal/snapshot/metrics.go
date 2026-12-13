@@ -79,8 +79,23 @@ func (m Metrics) valid() bool {
 		return false
 	}
 	for _, d := range m.DiskIO {
-		if !BlockName(d.Device) {
+		for _, value := range []*float64{d.ReadKiB, d.WriteKiB, d.ReadWait, d.WriteWait, d.Queue} {
+			if value != nil && !validReading("rate", *value) {
+				return false
+			}
+		}
+		if !BlockName(d.Device) || d.Util != nil && !validReading("util_percent", *d.Util) {
 			return false
+		}
+	}
+	for _, cpu := range m.CPUs {
+		if cpu.CPU < -1 {
+			return false
+		}
+		for _, value := range []*float64{cpu.User, cpu.System, cpu.IOWait, &cpu.Idle} {
+			if value != nil && !validReading("cpu_percent", *value) {
+				return false
+			}
 		}
 	}
 	for _, d := range m.Geometry {

@@ -152,6 +152,9 @@ func saveStatus(path string, s snapshot.Status) error {
 	if len(data) > snapshot.MaxBytes {
 		return fmt.Errorf("status snapshot too large")
 	}
+	if _, err := snapshot.DecodeStatus(data, path, time.Now()); err != nil {
+		return err
+	}
 	return atomicWrite(path, data, 0640)
 }
 

@@ -3,7 +3,7 @@
 package snapshot
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"regexp"
 	"time"
@@ -59,12 +59,14 @@ var ErrInvalid = errors.New("invalid hardware snapshot")
 
 func Decode(b []byte, now time.Time) (Snapshot, error) {
 	var s Snapshot
-	if len(b) > MaxBytes || json.Unmarshal(b, &s) != nil || !s.Metrics.valid() || s.Version != 1 || s.CollectedAt.IsZero() || s.CollectedAt.After(now) || len(s.Disks) > MaxDevices || len(s.Sensors) > MaxSensors {
+	if len(b) > MaxBytes || json.Unmarshal(b, &s, json.RejectUnknownMembers(true)) != nil || !s.Metrics.valid() || s.Version != 1 || s.CollectedAt.IsZero() || s.CollectedAt.After(now) || len(s.Disks) > MaxDevices || len(s.Sensors) > MaxSensors {
 		return Snapshot{}, ErrInvalid
 	}
 	seen := map[string]bool{}
 	for _, d := range s.Disks {
-		if !ValidDevice(d.Device) || seen[d.Device] {
+		if !ValidDevice(d.Device) || seen[d.Device] ||
+			d.Temperature != nil && !validReading("temperature_c", *d.Temperature) ||
+			d.Spare != nil && *d.Spare > 100 || d.Wear != nil && *d.Wear > 255 || d.Warning != nil && *d.Warning > 255 {
 			return Snapshot{}, ErrInvalid
 		}
 		seen[d.Device] = true
@@ -80,6 +82,9 @@ func Decode(b []byte, now time.Time) (Snapshot, error) {
 		}
 	}
 	for _, v := range s.Sensors {
+		if v.Chip < 0 || v.Channel < 0 || !validReading(v.Kind, v.Value) {
+			return Snapshot{}, ErrInvalid
+		}
 		switch v.Kind {
 		case "temperature_c", "fan_rpm", "voltage_v":
 		default:
