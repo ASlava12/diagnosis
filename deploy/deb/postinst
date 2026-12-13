@@ -48,6 +48,14 @@ template() {
     install -m "$3" "$lib/$1" "$2"
     record "$2" "$1"
 }
+if $openrc; then
+    if [ "${DIAG_NO_START:-0}" != 1 ]; then
+        umask 022
+        rc-update add agent-diagnostic default
+        rc-service agent-diagnostic start
+    fi
+    exit 0
+fi
 if [ "@RELEASE@" = 16.04 ] && [ -d /run/systemd/system ]; then
     systemd-tmpfiles --create /usr/lib/tmpfiles.d/diagnosis.conf
 fi

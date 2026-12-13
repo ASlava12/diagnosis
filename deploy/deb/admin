@@ -23,7 +23,12 @@ stable() {
 verify() {
     managed || return 1
     if [ -f "$state/uninstall" ]; then
-        for f in "$state"/agent-diagnostic.sum "$state"/diagnosis-smart.sum "$state"/*.service.sum "$state"/*.timer.sum "$state"/uninstall-diagnosis.sum; do
+        if [ -f "$state/openrc.sum" ]; then
+            set -- "$state/openrc.sum" "$state/diagnosis-collect.sum" "$state/diagnosis-status.sum"
+        else
+            set -- "$state"/*.service.sum "$state"/*.timer.sum
+        fi
+        for f in "$state"/agent-diagnostic.sum "$state"/diagnosis-smart.sum "$@" "$state"/uninstall-diagnosis.sum; do
             sha256sum -c "$f" || return 1
         done
     else
@@ -117,7 +122,7 @@ case "${1:-}" in
  --dry-run) preview ;;
  --check-removed)
     found=0
-    for p in "$pins" "$state" "$lib" "$conf" /usr/local/bin/agent-diagnostic /usr/local/bin/diagnosis-smart /usr/local/sbin/uninstall-diagnosis /etc/init/agent-diagnostic.conf /etc/init.d/agent-diagnostic /etc/cron.d/diagnosis /run/diagnosis /run/diagnosis-* /etc/sysusers.d/diagnosis.conf /usr/lib/tmpfiles.d/diagnosis.conf /etc/systemd/system/diagnosis-* /etc/systemd/system/agent-diagnostic.service* /etc/systemd/system/*.wants/diagnosis-*.timer /etc/systemd/system/*.wants/agent-diagnostic.service /lib/systemd/system/agent-diagnostic.service /lib/systemd/system/diagnosis-*; do
+    for p in "$pins" "$state" "$lib" "$conf" /usr/local/bin/agent-diagnostic /usr/local/bin/diagnosis-smart /usr/local/sbin/uninstall-diagnosis /etc/init/agent-diagnostic.conf /etc/init.d/agent-diagnostic /etc/runlevels/*/agent-diagnostic /run/agent-diagnostic.pid /etc/crontabs/diagnosis-status /usr/local/bin/diagnosis-collect /etc/cron.d/diagnosis /run/diagnosis /run/diagnosis-* /etc/sysusers.d/diagnosis.conf /usr/lib/tmpfiles.d/diagnosis.conf /etc/systemd/system/diagnosis-* /etc/systemd/system/agent-diagnostic.service* /etc/systemd/system/*.wants/diagnosis-*.timer /etc/systemd/system/*.wants/agent-diagnostic.service /lib/systemd/system/agent-diagnostic.service /lib/systemd/system/diagnosis-*; do
         if present "$p"; then echo "review $p"; found=1; fi
     done
     for user in agent-diagnostic diagnosis-status; do

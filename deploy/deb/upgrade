@@ -33,7 +33,16 @@ END_WRAPPER
     record "$entry" uninstall-diagnosis
 fi
 active=false
-if [ -d /run/systemd/system ] && systemctl is-active --quiet agent-diagnostic; then active=true; fi
+if $openrc; then
+    sha256sum -c "$state/openrc.sum" "$state/diagnosis-collect.sum" "$state/diagnosis-status.sum"
+    if rc-service agent-diagnostic status >/dev/null 2>&1; then active=true; fi
+else
+    test ! -f "$state/openrc.sum"
+    if [ -d /run/systemd/system ] && systemctl is-active --quiet agent-diagnostic; then active=true; fi
+fi
+restart_agent() {
+    if $openrc; then (umask 022; rc-service agent-diagnostic restart); else systemctl restart agent-diagnostic; fi
+}
 backup=$(mktemp -d /usr/local/bin/.diagnosis.XXXXXXXX)
 cleanup_update() { find "$backup" -depth -delete; }
 trap cleanup_update EXIT
@@ -50,7 +59,7 @@ restore_update() {
         mv -f "$backup/$name" "/usr/local/bin/$name"
         record "/usr/local/bin/$name" "$name"
     done
-    if $active; then systemctl restart agent-diagnostic; fi
+    if $active; then restart_agent; fi
     cleanup_update
     echo "Restored previous binaries" >&2
 }
@@ -61,10 +70,14 @@ for name in agent-diagnostic diagnosis-smart; do
 done
 if ! $had_pins; then pin_utilities; fi
 if $active; then
-    systemctl restart agent-diagnostic
+    restart_agent
     sleep 4
-    systemctl is-active --quiet agent-diagnostic
-    test "$(systemctl show -p NRestarts --value agent-diagnostic)" = 0
+    if $openrc; then
+        rc-service agent-diagnostic status
+    else
+        systemctl is-active --quiet agent-diagnostic
+        test "$(systemctl show -p NRestarts --value agent-diagnostic)" = 0
+    fi
 fi
 trap cleanup_update EXIT
 exit 0

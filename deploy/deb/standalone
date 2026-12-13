@@ -19,7 +19,16 @@ case "${1:-}" in
     "") ;;
     *) exit 2 ;;
 esac
-test -d /etc/systemd/system
+if $openrc; then
+    test -f /etc/alpine-release
+    for cmd in rc-update rc-service useradd userdel groupdel flock; do command -v "$cmd" >/dev/null; done
+    sha256sum --version | grep -q "GNU coreutils"
+    test -d /etc/crontabs
+    if getent passwd diagnosis-status >/dev/null; then exit 1; fi
+    for path in /etc/runlevels/*/agent-diagnostic /etc/conf.d/agent-diagnostic /run/agent-diagnostic.pid; do absent "$path"; done
+else
+    test -d /etc/systemd/system
+fi
 absent_path=/usr/local/sbin/uninstall-diagnosis
 [ ! -e "$absent_path" ] && [ ! -L "$absent_path" ] || exit 1
 (
@@ -56,6 +65,10 @@ REMOVE_DIAGNOSIS
 trap 'sh "$state/uninstall"' EXIT
 (
 @COMMON@
+if $openrc && ! present /usr/local/sbin; then
+    mkdir -m 755 /usr/local/sbin
+    touch "$state/sbin"
+fi
 @COPY@
 )
 (

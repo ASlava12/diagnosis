@@ -45,5 +45,9 @@ for user in agent-diagnostic diagnosis-status; do
     fi
 done
 if [ -f "$state/unpacked" ]; then unlink "$state/unpacked"; fi
+if [ -f "$state/sbin" ]; then
+    rmdir /usr/local/sbin 2>/dev/null || true
+    unlink "$state/sbin"
+fi
 rm "$state/owned"
 rmdir "$state"

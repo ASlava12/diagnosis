@@ -45,7 +45,7 @@ If no key exists, package installation generates a random 256-bit credential in 
 
 ## Standalone
 
-`make release` builds four static executables, 21 DEBs, diagnosis-offline.sh, install-diagnosis.sh, diagnosis-admin.sh, a CycloneDX SBOM and SHA256SUMS in `dist/release`. Choose `agent-diagnostic-linux-amd64` or `agent-diagnostic-linux-arm64` for MCP. The optional `diagnosis-smart-linux-ARCH` binary serves all three collector units. Use `chmod 0755` on downloaded binaries. For manual installation see the [README](../README.md). Running the MCP binary alone requires a key, defaults to loopback port 8080 and does not start collectors.
+`make release` builds four static executables, 21 DEBs, diagnosis-offline.sh, install-diagnosis.sh, install-diagnosis-alpine.sh, diagnosis-admin.sh, a CycloneDX SBOM and SHA256SUMS in `dist/release`. Choose `agent-diagnostic-linux-amd64` or `agent-diagnostic-linux-arm64` for MCP. The optional `diagnosis-smart-linux-ARCH` binary serves all three collector units. Use `chmod 0755` on downloaded binaries. For manual installation see the [README](../README.md). Running the MCP binary alone requires a key, defaults to loopback port 8080 and does not start collectors.
 
 For a managed systemd installation, verify the installer and both matching binaries from a single release in a trusted directory. Run `sudo sh ./install-diagnosis.sh` there. It installs under /usr/local and refuses to replace an existing installation. A bare executable creates no service, key or persistent state on its own.
 
@@ -164,3 +164,20 @@ enabled=1
 Install with `sudo dnf install agent-diagnostic`. The repository file, key and DNF cache are administrator-managed and independent of the agent package. Repository copies carry an additional RPM signature and differ from the original release files used by the offline installer.
 
 To publish from an authenticated release, run `python3 deploy/rpm/repo.py VERIFIED_RELEASE_DIR RPM_CHECKOUT --key FINGERPRINT` after building the packaging image. Use the existing RPM branch as the destination for updates. The script checks package hashes, signs headers with local GPG, verifies each embedded signature and signs repository metadata. Only public material enters the packaging container. Test the staged repository with `sh deploy/rpm/test-repo.sh "$PWD/RPM_CHECKOUT"` before publishing. CI uses a disposable key.
+
+## Alpine Linux with OpenRC
+
+Use the verified `install-diagnosis-alpine.sh` and both Linux binaries for your architecture in a private directory. The installer requires OpenRC, GNU coreutils, shadow and flock. The Alpine 3.24 test image installs `openrc coreutils shadow` on top of BusyBox. Manage those prerequisites separately. The installer leaves existing cron settings and system dependencies in place.
+
+```sh
+sudo sh ./install-diagnosis-alpine.sh --preflight
+sudo sh ./install-diagnosis-alpine.sh
+sudo rc-service agent-diagnostic status
+sudo rc-service crond status
+```
+
+The service starts on loopback port 8443 under agent-diagnostic. OpenRC starts the unprivileged collector once at service startup. BusyBox crond must be running to refresh snapshots every two minutes. The dedicated diagnosis-status account and its crontab must be available for the installer to create. The collector reads OpenRC state markers without executing service scripts. The first snapshot may show the service as activating. Started markers do not guarantee process liveness. If the collector lacks access to those markers, OpenRC service metrics stay unavailable.
+
+Use `--no-start` to skip automatic startup and default runlevel registration. Use `--upgrade` with a verified new installer and binaries to replace both executables and keep the installed OpenRC scripts and credentials. Use `sudo /usr/local/sbin/uninstall-diagnosis --dry-run` to preview cleanup and omit the flag to uninstall. Modified files and accounts are preserved. OS account database backups, package manager history and system logs are managed by the host.
+
+Run `sh deploy/openrc/test.sh arm64` or substitute `amd64` to exercise the service in a disposable Alpine container. The test starts OpenRC services inside Docker and does not boot a full Alpine VM.

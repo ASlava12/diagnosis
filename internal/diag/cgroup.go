@@ -36,7 +36,7 @@ func (s *Service) capabilities(ctx context.Context) (any, error) {
 	out["cgroup"] = mode
 	init := s.proc("1/comm")
 	if init == "init" {
-		if st := s.status(snapshot.StatusFile); st.Manager == "upstart" || st.Manager == "sysv" {
+		if st := s.status(snapshot.StatusFile); st.Manager == "upstart" || st.Manager == "sysv" || st.Manager == "openrc" {
 			init = st.Manager
 		}
 	}

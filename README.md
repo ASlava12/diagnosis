@@ -2,7 +2,7 @@
 
 Read-only Linux metrics for MCP clients. Version 0.10 requires **Linux amd64 or arm64** with seccomp filtering on all threads. The Ubuntu 12.04 and 14.04 packages select the legacy filter installation method. Build static binaries with Go 1.27.5. On unsupported platforms or if the sandbox cannot be installed, startup fails before listening.
 
-- [Install Ubuntu and Debian DEBs, Rocky Linux and AlmaLinux RPMs or standalone binaries](docs/install.md)
+- [Install Ubuntu and Debian DEBs, Rocky Linux and AlmaLinux RPMs, Alpine OpenRC or standalone binaries](docs/install.md)
 - [Choose Full or Compact mode, tune history and configure systemd or Docker diagnostics](docs/diagnostics.md)
 - [Download release assets](https://github.com/ASlava12/diagnosis/releases)
 

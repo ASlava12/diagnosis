@@ -5,6 +5,24 @@ if [ "$1" = upgrade ] && [ -f "$state/sysv.sum" ]; then
     start-stop-daemon --stop --oknodo --retry TERM/15/KILL/5 --exec "$lib/agent-diagnostic" --user agent-diagnostic
 fi
 [ "$1" = remove ] || exit 0
+if $openrc; then
+    exec 9<"$state"
+    flock 9
+    discard /etc/crontabs/diagnosis-status diagnosis-status
+    if [ -d /run/diagnosis-status ] && [ ! -L /run/diagnosis-status ]; then
+        exec 8</run/diagnosis-status
+        flock 8
+    fi
+    if [ -f "$state/openrc.sum" ] && sha256sum -c --status "$state/openrc.sum"; then
+        if [ -f /run/agent-diagnostic.pid ] && rc-service agent-diagnostic status >/dev/null 2>&1; then rc-service agent-diagnostic stop; fi
+    elif present /run/agent-diagnostic.pid; then
+        echo "Stop the modified OpenRC service before uninstalling" >&2
+        exit 1
+    fi
+    link=/etc/runlevels/default/agent-diagnostic
+    if [ -L "$link" ] && [ "$link" -ef /etc/init.d/agent-diagnostic ]; then unlink "$link"; fi
+    exit 0
+fi
 if $legacy; then
     discard /etc/cron.d/diagnosis cron
     exec 9<"$state"

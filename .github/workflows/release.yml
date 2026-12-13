@@ -60,6 +60,8 @@ jobs:
           key=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/{print $10;exit}')
           python3 deploy/rpm/repo.py dist/release dist/rpm-test --key "$key"
           sh deploy/rpm/test-repo.sh "$PWD/dist/rpm-test"
+      - name: Exercise Alpine OpenRC service lifecycle
+        run: sh deploy/openrc/test.sh amd64
       - name: Verify key scopes over Streamable HTTP and SSE
         run: |
           docker run --rm --network none --read-only --tmpfs /tmp --tmpfs /run \

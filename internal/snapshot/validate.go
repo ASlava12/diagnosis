@@ -43,7 +43,7 @@ func DecodeStatus(b []byte, path string, now time.Time) (Status, error) {
 				return Status{}, ErrInvalid
 			}
 		}
-		if s.Containers != nil || len(s.Units) > 1024 || !slices.Contains([]string{"", "systemd", "sysv", "upstart"}, s.Manager) {
+		if s.Containers != nil || len(s.Units) > 1024 || !slices.Contains([]string{"", "systemd", "sysv", "upstart", "openrc"}, s.Manager) {
 			return Status{}, ErrInvalid
 		}
 		for _, u := range s.Units {

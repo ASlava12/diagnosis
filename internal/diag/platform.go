@@ -63,7 +63,7 @@ func (s *Service) platformTools() map[string]handler {
 			if s.installed(snapshot.Initctl) {
 				names = []string{"get_service_status"}
 			}
-		case "sysv":
+		case "openrc", "sysv":
 			names = []string{"get_service_status"}
 		}
 		for _, name := range names {

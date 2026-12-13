@@ -1,0 +1,28 @@
+#!/sbin/openrc-run
+description="Read-only Linux diagnostic MCP server"
+command=/usr/local/bin/agent-diagnostic
+command_user="agent-diagnostic:agent-diagnostic"
+command_background=yes
+pidfile=/run/agent-diagnostic.pid
+start_stop_daemon_args="--no-new-privs --umask 0077"
+export DIAG_ADDR=127.0.0.1:8443
+export DIAGNOSTIC_API_KEYS_FILE=/etc/agent-diagnostic/keys.txt
+
+depend() {
+    need localmount
+    after networking
+}
+
+start_pre() {
+    for dir in /run/diagnosis /run/diagnosis-status; do
+        if mkdir -m 700 "$dir" 2>/dev/null; then
+            chown diagnosis-status:agent-diagnostic "$dir" || return 1
+            chmod 2750 "$dir" || return 1
+        fi
+        [ ! -L "$dir" ] && [ "$(stat -c %U:%G "$dir")" = diagnosis-status:agent-diagnostic ] || return 1
+    done
+}
+
+start_post() {
+    su -s /bin/sh -c /usr/local/bin/diagnosis-collect diagnosis-status
+}

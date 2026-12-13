@@ -28,3 +28,22 @@ func TestLegacySources(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+
+func TestOpenRCMarkers(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"started", "stopping"} {
+		if err := os.Mkdir(filepath.Join(root, d), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("/nonexistent", filepath.Join(root, d, "daemon")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "started", "untrusted"), nil, 0755); err != nil {
+		t.Fatal(err)
+	}
+	rows := openRCUnits(root)
+	if len(rows) != 1 || rows[0].Name != "daemon" || rows[0].State != "deactivating" {
+		t.Fatal(rows)
+	}
+}

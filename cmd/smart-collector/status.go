@@ -59,6 +59,9 @@ func status(upstart []byte) error {
 	if upstart != nil {
 		s.Manager = "upstart"
 		s.Units = upstartUnits(upstart)
+	} else if st, err := os.Stat("/run/openrc/softlevel"); err == nil && st.Mode().IsRegular() {
+		s.Manager = "openrc"
+		s.Units = openRCUnits("/run/openrc")
 	} else if b, code := run(snapshot.Systemctl, "show", "--no-pager", "--property=Id,ActiveState,NRestarts,MemoryCurrent,CPUUsageNSec,TasksCurrent", "*.service"); code == 0 {
 		s.Manager = "systemd"
 		s.Units = units(b)
@@ -226,6 +229,35 @@ func sysvUnits(etc string) []snapshot.Unit {
 		out = append(out, unit)
 		if len(out) == 1024 {
 			break
+		}
+	}
+	return out
+}
+
+// OpenRC keeps runtime markers in root-managed directories. Read names only.
+// A started marker records OpenRC state, not a process liveness guarantee.
+func openRCUnits(root string) []snapshot.Unit {
+	var out []snapshot.Unit
+	seen := map[string]bool{}
+	for _, group := range []struct{ dir, state string }{
+		{"failed", "failed"}, {"stopping", "deactivating"}, {"starting", "activating"}, {"started", "active"},
+	} {
+		dir, err := os.Open(filepath.Join(root, group.dir))
+		if err != nil {
+			continue
+		}
+		entries, _ := dir.ReadDir(1024)
+		dir.Close()
+		for _, e := range entries {
+			name := e.Name()
+			if e.Type()&os.ModeSymlink == 0 || !snapshot.Label.MatchString(name) || seen[name] {
+				continue
+			}
+			seen[name] = true
+			out = append(out, snapshot.Unit{Name: name, State: group.state})
+			if len(out) == 1024 {
+				return out
+			}
 		}
 	}
 	return out

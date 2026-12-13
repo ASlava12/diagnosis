@@ -78,12 +78,17 @@ admin_path.write_text(admin)
 admin_path.chmod(0o755)
 products.append(admin_path)
 
-def standalone():
+def standalone(target='systemd'):
     files = {'usr/local/bin/'+n: None for n in ('agent-diagnostic','diagnosis-smart')}
     for p in sorted(Path('deploy/systemd').iterdir()):
         if p.suffix in ('.service','.timer'):
             files['etc/systemd/system/'+p.name] = p
-    common = Path('deploy/deb/common').read_text().replace('@RELEASE@','systemd')
+    if target == 'alpine':
+        files = {k:v for k,v in files.items() if v is None}
+        files['etc/init.d/agent-diagnostic'] = Path('deploy/openrc/agent-diagnostic')
+        files['etc/crontabs/diagnosis-status'] = Path('deploy/openrc/crontab')
+        files['usr/local/bin/diagnosis-collect'] = Path('deploy/openrc/diagnosis-collect')
+    common = Path('deploy/deb/common').read_text().replace('@RELEASE@',target)
     script = Path('deploy/deb/standalone').read_text()
     checks = []
     for arch in ['amd64','arm64']:
@@ -96,25 +101,26 @@ def standalone():
     copy, discard = [], []
     files['usr/local/sbin/uninstall-diagnosis'] = 'uninstall'
     for name,p in files.items():
-        key=Path(name).name
+        key='openrc' if name == 'etc/init.d/agent-diagnostic' else Path(name).name
         if p=='uninstall':
             copy.append(f'install -m 755 "$state/uninstall" /{name}')
         elif p is None:
             copy.append(f'install -m 755 "{key}-linux-$arch" /{name}')
         else:
-            copy.extend([f"cat >/{name} <<'END_UNIT'",p.read_text().rstrip(),'END_UNIT',f'chmod 644 /{name}'])
+            copy.extend([f"cat >/{name} <<'END_UNIT'",p.read_text().rstrip(),'END_UNIT',f'chmod {600 if name.startswith("etc/crontabs/") else 755 if target == "alpine" else 644} /{name}'])
         copy.append(f'record /{name} {key}')
         discard.append(f'discard /{name} {key}')
     for hook in ['preinst','postinst','prerm','postrm']:
         script=script.replace('@'+hook.upper()+'@',Path('deploy/deb',hook).read_text())
-    script=script.replace('@COMMON@',common).replace('@RELEASE@','systemd').replace('@PATHS@',' '.join(files)).replace('@COPY@','\n'.join(copy)).replace('@DISCARD@','\n'.join(discard))
+    script=script.replace('@COMMON@',common).replace('@RELEASE@',target).replace('@PATHS@',' '.join(files)).replace('@COPY@','\n'.join(copy)).replace('@DISCARD@','\n'.join(discard))
     script=script.replace('"/lib/systemd/system/$unit"','"/etc/systemd/system/$unit"')
-    path=out/'install-diagnosis.sh'
+    path=out/('install-diagnosis-alpine.sh' if target == 'alpine' else 'install-diagnosis.sh')
     path.write_text(script)
     path.chmod(0o755)
     products.append(path)
 
 standalone()
+standalone('alpine')
 
 for arch in ('amd64','arm64'):
     binaries = {}
