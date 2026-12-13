@@ -32,6 +32,22 @@ else
     if [[ -f /previous.deb ]]; then cp /previous.deb "$root/previous.deb"; fi
 fi
 cp deploy/systemd-test/guest.sh "$root/guest.sh"
+init=/sbin/init
+if [[ ${EL_POLICY:-0} = 1 ]]; then
+    test -s "$root/etc/selinux/targeted/policy/policy.33"
+    chroot "$root" bash -ec 'rpm2cpio /diagnosis.rpm | cpio -id --quiet'
+    cp /bin/busybox "$root/busybox"
+    cp deploy/systemd-test/selinux-init.sh "$root/init"
+    chmod +x "$root/init"
+    cp deploy/systemd-test/selinux-guest.sh "$root/guest.sh"
+    mkdir -p "$root/etc/agent-diagnostic" "$root/etc/systemd/system/agent-diagnostic.service.d"
+    echo 028c4231cc4d4c7796a91aff820170af > "$root/etc/machine-id"
+    chmod 600 "$root/etc/machine-id"
+    echo offline-test-credential-only > "$root/etc/agent-diagnostic/keys.txt"
+    chmod 600 "$root/etc/agent-diagnostic/keys.txt"
+    printf '%s\n' '[Service]' 'SELinuxContext=system_u:system_r:diagnosis_agent_t:s0' > "$root/etc/systemd/system/agent-diagnostic.service.d/90-diagnosis.conf"
+    init="/init security=selinux selinux=1 enforcing=1"
+fi
 cd "$root"
 mkdir -p dev proc sys run tmp var/tmp
 chmod 1777 tmp var/tmp
@@ -49,8 +65,12 @@ StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/console
 UNIT
+if [[ ${EL_POLICY:-0} = 1 ]]; then
+    # The agent has no system bus dependency. The lifecycle guest exercises D-Bus.
+    sed -i "s/ dbus.service//g" etc/systemd/system/package-check.service
+fi
 find . | cpio -o -H newc > /guest.cpio
 timeout 300 "${qemu[@]}" -cpu max -m 1800 -nic none -nographic -no-reboot \
     -kernel "$kernel" -initrd /guest.cpio \
-    -append "console=$console rdinit=/sbin/init panic=-1 quiet systemd.unit=package-check.service" | tee /tmp/result
+    -append "console=$console quiet rdinit=$init panic=-1 systemd.unit=package-check.service" | tee /tmp/result
 grep -q DIAGNOSIS_SYSTEMD_OK /tmp/result

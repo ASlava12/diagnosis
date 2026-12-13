@@ -1,6 +1,6 @@
 # Optional AppArmor and SELinux confinement
 
-Modern DEBs include four service profiles in /usr/share/diagnosis/security. Activation is an explicit administrator action. Keep seccomp, device limits and systemd hardening enabled. Select the policy supported by the host. The helper refuses an existing module or conflicting service drop-in.
+Modern DEBs and RPMs include four service profiles in /usr/share/diagnosis/security. Activation is an explicit administrator action. Keep seccomp, device limits and systemd hardening enabled. Select the policy supported by the host. The helper refuses an existing module or conflicting service drop-in.
 
 For AppArmor with apparmor_parser installed, run the following.
 
@@ -19,6 +19,10 @@ make -f /usr/share/selinux/devel/Makefile diagnosis.pp
 sudo /usr/lib/diagnosis/policy selinux "$PWD/diagnosis.pp"
 sudo systemctl restart agent-diagnostic.service
 ```
+
+On AlmaLinux 9, systemd delivers credentials on a private ramfs labeled `tmpfs_t`. The EL policy allows the agent to read regular files with that label, including other files visible to its UID and mount namespace. It grants no write or execute access to those files. Keep the service’s private devices, temporary directories and inaccessible shared memory settings intact.
+
+The AlmaLinux 9 CI guest builds the module against the distribution’s targeted policy, extracts the RPM and labels its ephemeral filesystem with enforcement enabled. It then boots systemd and starts the packaged agent unit with its SELinux context. The test checks the live domain, process restrictions and readiness. It does not validate collector domains or changes to a host’s installed SELinux modules.
 
 Check /healthz, get_capabilities, systemctl status and the local audit log. Verify the diagnosis_agent profile in enforce mode or diagnosis_agent_t in enforcing SELinux. Port 8443 must have a permitted HTTP port label. Credential and runtime directory labels, DBus rules, vendor utilities and Docker data labels can differ by distribution. Verify collector snapshots after the timers fire. Optional features without access remain unavailable. Neither profile grants a Docker socket. SMART still requires a separately approved device and systemd permissions.
 

@@ -1,8 +1,28 @@
 policy_module(diagnosis, 1.0.0)
 
+# EL targeted policy uses the older PID file interface names. Collectors
+# share one executable, so only allow explicit systemd domain selection.
+ifdef(`files_runtime_file', , `define(`files_runtime_file', `files_pid_file($1)')')
+ifdef(`files_search_runtime', , `define(`files_search_runtime', `files_search_pids($1)')')
+ifdef(`init_read_runtime_files', , `define(`init_read_runtime_files', `init_read_pid_files($1)')')
+ifdef(`init_spec_daemon_domain', , `
+    define(`diagnosis_el_policy', `1')
+    define(`init_spec_daemon_domain', `
+        gen_require(`
+            type init_t;
+            role system_r;
+        ')
+        domain_type($1)
+        domain_entry_file($1, $2)
+        role system_r types $1;
+        spec_domtrans_pattern(init_t, $2, $1)
+        init_nnp_daemon_domain($1)
+    ')
+')
 type diagnosis_agent_t;
 type diagnosis_agent_exec_t;
 init_daemon_domain(diagnosis_agent_t, diagnosis_agent_exec_t)
+ifdef(`init_nnp_daemon_domain', `init_nnp_daemon_domain(diagnosis_agent_t)')
 type diagnosis_collector_exec_t;
 
 # systemd selects the domain according to the collector unit.
@@ -79,3 +99,16 @@ gen_require(`
     type kernel_t;
 ')
 allow diagnosis_agent_t kernel_t:tcp_socket { read write };
+
+# EL systemd credentials use a private, read-only ramfs labeled tmpfs_t.
+# Limit this to reading regular files. DAC and the unit's mount namespace
+# still isolate credentials, /dev/shm and temporary directories.
+ifdef(`diagnosis_el_policy', `
+    fs_getattr_cgroup(diagnosis_agent_t)
+    fs_list_cgroup_dirs(diagnosis_agent_t)
+    gen_require(`
+        type tmpfs_t, proc_mdstat_t;
+    ')
+    allow diagnosis_agent_t proc_mdstat_t:file { getattr open read };
+    allow diagnosis_agent_t tmpfs_t:file { getattr open read };
+')

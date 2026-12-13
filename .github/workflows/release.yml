@@ -108,6 +108,10 @@ jobs:
           docker build -t diagnosis-init-test:el9 -f deploy/systemd-test/EL.Dockerfile deploy/systemd-test
           docker run --rm --network none -v "$PWD:/src:ro" -v /tmp/debian12.deb:/previous.deb:ro diagnosis-init-test:bookworm
           docker run --rm --network none -v "$PWD:/src:ro" -v /tmp/el9.rpm:/previous.rpm:ro diagnosis-init-test:el9
+      - name: Start the RPM agent under enforcing AlmaLinux 9 SELinux
+        run: |
+          docker build -t diagnosis-init-test:policy -f deploy/systemd-test/Policy.Dockerfile deploy/security
+          docker run --rm --network none -v "$PWD:/src:ro" diagnosis-init-test:policy
       - name: Exercise both MCP modes
         run: bash deploy/smoke.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
