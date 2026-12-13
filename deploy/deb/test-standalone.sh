@@ -28,3 +28,23 @@ test ! -e /etc/agent-diagnostic/client.key
 test "$(cat /etc/agent-diagnostic/env)" = custom
 if getent passwd diagnosis-status; then exit 1; fi
 '
+
+# Emulate the old no-argument cleanup entry point and verify that the
+# upgrade protects it before accepting a preview or an unknown option.
+tar -C dist/release -cf - install-diagnosis.sh diagnosis-admin.sh "agent-diagnostic-linux-$arch" "diagnosis-smart-linux-$arch" |
+docker run --rm --platform "linux/$arch" --network none -i ubuntu:22.04 sh -ec '
+tar xf - 2>/dev/null
+sh install-diagnosis.sh
+state=/var/lib/diagnosis-installer
+entry=/usr/local/sbin/uninstall-diagnosis
+sed -n "/^uninstall() {/,$ p" "$entry" >/tmp/body
+{ echo "#!/bin/sh"; echo "set -eu"; cat /tmp/body; } >"$state/uninstall"
+cp "$state/uninstall" "$entry"
+sha256sum "$entry" >"$state/uninstall-diagnosis.sum"
+sh install-diagnosis.sh --upgrade
+"$entry" --dry-run
+if "$entry" --invalid; then exit 1; fi
+sh diagnosis-admin.sh --verify
+"$entry"
+sh diagnosis-admin.sh --check-removed
+'

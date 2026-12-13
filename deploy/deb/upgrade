@@ -2,6 +2,29 @@ managed
 [ -f "$state/uninstall" ]
 exec 9<"$state"
 flock -n 9
+# The 0.6 uninstaller ignores arguments. Keep its ownership-specific
+# cleanup body, but guard its public entry point before updating binaries.
+entry=/usr/local/sbin/uninstall-diagnosis
+sha256sum -c "$state/uninstall-diagnosis.sum"
+if ! grep -q -e '--dry-run' "$entry"; then
+    cmp "$state/uninstall" "$entry"
+    wrapper=$(mktemp /usr/local/sbin/.diagnosis.XXXXXXXX)
+    trap 'unlink "$wrapper"' EXIT
+    cat > "$wrapper" <<'END_WRAPPER'
+#!/bin/sh
+set -eu
+if [ "${1:-}" = --dry-run ]; then
+@ADMIN@
+    exit 0
+fi
+[ "$#" = 0 ] || exit 2
+exec /bin/sh /var/lib/diagnosis-installer/uninstall
+END_WRAPPER
+    chmod 755 "$wrapper"
+    mv -f "$wrapper" "$entry"
+    trap - EXIT
+    record "$entry" uninstall-diagnosis
+fi
 active=false
 if [ -d /run/systemd/system ] && systemctl is-active --quiet agent-diagnostic; then active=true; fi
 backup=$(mktemp -d /usr/local/bin/.diagnosis.XXXXXXXX)

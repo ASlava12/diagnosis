@@ -106,7 +106,7 @@ def standalone():
             binary = dist/f'{name}-linux-{arch}'
             checks.append(f'    echo "{hashlib.sha256(binary.read_bytes()).hexdigest()}  {binary.name}" | sha256sum -c -')
         checks.append('fi')
-    script = script.replace('@ADMIN@',admin).replace('@HASHES@','\n'.join(checks)).replace('@UPGRADE@',Path('deploy/deb/upgrade').read_text())
+    script = script.replace('@HASHES@','\n'.join(checks)).replace('@UPGRADE@',Path('deploy/deb/upgrade').read_text()).replace('@ADMIN@',admin)
     copy, discard = [], []
     files['usr/local/sbin/uninstall-diagnosis'] = 'uninstall'
     for name,p in files.items():
