@@ -35,6 +35,19 @@ hash=$(tr -d "\n" </etc/agent-diagnostic/client.key | sha256sum | cut -d" " -f1)
 test "$(cat /etc/agent-diagnostic/keys.txt)" = "sha256:$hash"
 dpkg -i /tmp/agent.deb
 test "$(cat /etc/agent-diagnostic/keys.txt)" = "sha256:$hash"
+first=$("$admin" --key-list | cut -d" " -f1)
+if "$admin" --key-revoke "$first"; then exit 1; fi
+if "$admin" --key-add invalid; then exit 1; fi
+if "$admin" --key-revoke ffffffffffffffff; then exit 1; fi
+for scope in linux full; do
+    token=$("$admin" --key-add "$scope")
+    test "${#token}" = 64
+    key_id=$(printf %s "$token" | sha256sum | cut -c1-16)
+    "$admin" --key-list | grep -Fx "$key_id $scope"
+    "$admin" --key-revoke "$key_id"
+    test "$("$admin" --key-list)" = "$first full"
+done
+test "$(cat /etc/agent-diagnostic/keys.txt)" = "sha256:$hash"
 if [ -e /etc/init/agent-diagnostic.conf ] || [ -e /etc/init.d/agent-diagnostic ]; then
     getent passwd agent-diagnostic >/dev/null
 else
@@ -103,6 +116,7 @@ echo preserved >/etc/agent-diagnostic/keys.txt
 chmod 640 /etc/agent-diagnostic/keys.txt
 before=$(stat -c %u:%g:%a /etc/agent-diagnostic/keys.txt)
 dpkg -i /tmp/agent.deb
+if "$admin" --key-add linux; then exit 1; fi
 dpkg -r agent-diagnostic
 test "$(stat -c %u:%g:%a /etc/agent-diagnostic/keys.txt)" = "$before"
 test "$(cat /etc/agent-diagnostic/keys.txt)" = preserved

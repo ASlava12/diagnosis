@@ -37,3 +37,18 @@ The static daemon installs its filter, probes forbidden operations with invalid 
 Run `agent-diagnostic --check-config` with the same environment and file access as the service. It checks endpoint syntax, limits, key data and TLS files without starting a listener. Kernel isolation and port availability still require separate checks. `--version` prints the installed binary version.
 
 For a directly readable key file, replace the file atomically and send SIGHUP to the main agent process. Successful reloads invalidate existing MCP sessions, including SSE streams. Clients must reconnect. Failed reloads leave the old credentials active. Environment variables remain fixed until restart. A systemd `LoadCredential` copy is fixed for the lifetime of the service, so changing only the original file requires a restart on units that use that copy.
+
+## Local key administration
+
+Use the packaged admin CLI as root. For standalone installations use the verified `diagnosis-admin.sh` from the matching release. These commands operate only on installer-managed, unchanged hash files. They are unavailable over MCP.
+
+```sh
+sudo /usr/lib/diagnosis/admin --key-list
+umask 077
+sudo /usr/lib/diagnosis/admin --key-add linux > new-client.key
+sudo /usr/lib/diagnosis/admin --key-list
+```
+
+The output of `--key-add` contains the new token once. Store it privately and avoid shell tracing. Choose `full` instead of `linux` only for clients that need Docker diagnostics. The listing shows a 16-character ID and scope. Use `--key-revoke ID` to remove one identity. The last identity cannot be removed. The original client.key is a copy of the initial token and may become obsolete.
+
+Apply additions before testing the new client. Apply revocations immediately and verify the old client receives HTTP 401. On systemd use `sudo systemctl restart agent-diagnostic.service`. On Upstart use `sudo initctl reload agent-diagnostic`. On SysV use `sudo service agent-diagnostic restart`. File changes alone do not invalidate sessions. Check overrides for additional environment credentials.

@@ -48,7 +48,65 @@ preview() {
     if [ -f "$state/selinux" ]; then echo "remove SELinux module diagnosis"; fi
     echo "stop managed services and timers, remove startup links and installer records"
 }
+keys() (
+    set -eu
+    verify >/dev/null
+    exec 9<"$state"
+    flock -n 9
+    file="$conf/keys.txt"
+    trusted "$conf"
+    trusted "$file"
+    [ -f "$file" ] && [ -f "$state/keys.sum" ] && sha256sum -c --status "$state/keys.sum" ||
+        { echo "Refusing unmanaged or changed credentials" >&2; exit 1; }
+    case "$(stat -c %a "$file")" in 600|640) ;; *) exit 1 ;; esac
+    agent="$lib/agent-diagnostic"
+    if [ -f "$state/uninstall" ]; then agent=/usr/local/bin/agent-diagnostic; fi
+    validate_keys() {
+        DIAGNOSTIC_API_KEYS= DIAGNOSTIC_API_KEYS_FILE="$1" "$agent" --check-config >/dev/null
+        awk -F: '
+            !/^(linux:)?sha256:[0-9a-f]+$/ || length($NF)!=64 || seen[substr($NF,1,16)]++ {exit 1}
+            END {if (!NR) exit 1}
+        ' "$1"
+    }
+    validate_keys "$file"
+    case "$1" in
+        --key-list)
+            [ "$#" = 1 ]
+            awk -F: '{print substr($NF,1,16), (NF==3 ? "linux" : "full")}' "$file"
+            exit 0 ;;
+        --key-add)
+            [ "$#" = 2 ]
+            case "$2" in linux) prefix=linux: ;; full) prefix= ;; *) exit 2 ;; esac ;;
+        --key-revoke)
+            [ "$#" = 2 ] && [ "${#2}" = 16 ] || exit 2
+            case "$2" in *[!0-9a-f]*) exit 2 ;; esac ;;
+    esac
+    tmp=$(mktemp "$conf/.keys.XXXXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    if [ "$1" = --key-add ]; then
+        token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+        [ "${#token}" = 64 ]
+        hash=$(printf %s "$token" | sha256sum | cut -d" " -f1)
+        cat "$file" > "$tmp"
+        printf '%ssha256:%s\n' "$prefix" "$hash" >> "$tmp"
+    else
+        awk -F: -v id="$2" '
+            "x" substr($NF,1,16) == "x" id {removed++; next}
+            {print}
+            END {if (removed!=1 || NR<=1) exit 1}
+        ' "$file" > "$tmp" || { echo "Unknown ID or last key" >&2; exit 1; }
+    fi
+    validate_keys "$tmp"
+    chown --reference="$file" "$tmp"
+    chmod --reference="$file" "$tmp"
+    if [ -f "$state/selinux" ]; then chcon --reference="$file" "$tmp"; fi
+    mv -f "$tmp" "$file"
+    record "$file" keys
+    if [ "$1" = --key-add ]; then printf '%s\n' "$token"; fi
+    echo "Credentials saved. Restart the service or reload a directly read key file to apply." >&2
+)
 case "${1:-}" in
+ --key-list|--key-add|--key-revoke) keys "$@" ;;
  --verify) verify ;;
  --pin-utilities)
     verify
@@ -100,5 +158,5 @@ case "${1:-}" in
         else /etc/init.d/agent-diagnostic start; fi
     fi
     exit 1 ;;
- *) echo "Use --preflight DEB, --upgrade-deb NEW PREVIOUS, --verify, --pin-utilities, --dry-run or --check-removed" >&2; exit 2 ;;
+ *) echo "Use --key-list, --key-add linux|full, --key-revoke ID, --preflight DEB, --upgrade-deb NEW PREVIOUS, --verify, --pin-utilities, --dry-run or --check-removed" >&2; exit 2 ;;
 esac

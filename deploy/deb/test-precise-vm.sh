@@ -49,6 +49,25 @@ grep -q "\"units\"" /run/diagnosis-status/status.json
 /usr/lib/diagnosis/collect smart
 initctl status agent-diagnostic | grep start/running
 bash -c 'exec 3<>/dev/tcp/127.0.0.1/8443; printf "GET /healthz HTTP/1.0\r\n\r\n" >&3; cat <&3' | grep '200 OK'
+if [ -f /var/lib/diagnosis-installer/keys.sum ]; then
+    admin=/usr/lib/diagnosis/admin
+    pid=$(initctl status agent-diagnostic | awk '{print $NF}')
+    token=$("$admin" --key-add linux)
+    key_id=$("$admin" --key-list | awk '$2=="linux" {print $1}')
+    probe() {
+        # An unknown endpoint reaches the mux (404) only after authentication.
+        printf '%s\n' "$token" | bash -c 'read -r key; exec 3<>/dev/tcp/127.0.0.1/8443; printf "GET /probe HTTP/1.0\r\nHost: 127.0.0.1:8443\r\nAuthorization: Bearer %s\r\n\r\n" "$key" >&3; cat <&3' | grep "^HTTP/1.0 $1 "
+    }
+    probe 401
+    kill -HUP "$pid"
+    sleep 1
+    probe 404
+    "$admin" --key-revoke "$key_id"
+    kill -HUP "$pid"
+    sleep 1
+    probe 401
+    kill -0 "$pid"
+fi
 dpkg -r agent-diagnostic
 for p in /etc/diagnosis-utilities.sha256 /etc/init/agent-diagnostic.conf /etc/cron.d/diagnosis /var/lib/diagnosis-installer /run/diagnosis*; do test ! -e "$p"; done
 if [ -s /previous.deb ] && [ ! -e /tmp/managed ]; then

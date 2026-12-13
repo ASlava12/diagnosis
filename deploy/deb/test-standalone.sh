@@ -10,6 +10,10 @@ sh install-diagnosis.sh --no-start
 sh diagnosis-admin.sh --verify
 test -f /etc/diagnosis-utilities.sha256
 sh diagnosis-admin.sh --pin-utilities
+token=$(sh diagnosis-admin.sh --key-add linux)
+key_id=$(printf %s "$token" | sha256sum | cut -c1-16)
+sh diagnosis-admin.sh --key-list | grep -Fx "$key_id linux"
+sh diagnosis-admin.sh --key-revoke "$key_id"
 /usr/local/sbin/uninstall-diagnosis --dry-run
 sh install-diagnosis.sh --upgrade
 test -x /usr/local/bin/agent-diagnostic
