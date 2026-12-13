@@ -62,29 +62,30 @@ def exercise(agent, key):
             with urllib.request.urlopen(req, timeout=10):
                 pass
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        parallel_peak = max(pool.map(concurrent_client, range(4)))
-    print(json.dumps(dict(parallel_clients=4, parallel_kib=parallel_peak)), flush=True)
     start = time.monotonic()
     duration = int(os.environ.get("DURATION", "86400"))
-    peak, cycles = parallel_peak, 0
-    while True:
-        for name in ("get_health_summary", "list_processes", "diagnose_host", "get_agent_status"):
-            if name in names:
-                result = rpc("tools/call", name=name, arguments={})
-                peak = max(peak, rss())
-        goroutines = result["structuredContent"]["goroutines"]
-        fds = len(list((proc / "fd").iterdir()))
-        elapsed = int(time.monotonic() - start)
-        if cycles == 0:
-            initial = fds, goroutines
-        if cycles % 60 == 0 or elapsed >= duration:
-            print(json.dumps(dict(seconds=elapsed, cycles=cycles+1, fds=fds, goroutines=goroutines,
-                                  rss_kib=rss(), peak_kib=peak)), flush=True)
-        if elapsed >= duration:
-            break
-        cycles += 1
-        time.sleep(min(10, duration - elapsed))
+    peak, cycles = idle, 0
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        while True:
+            # Exercise session creation, concurrent reads and teardown throughout
+            # the run, alongside one persistent session.
+            peak = max(peak, *pool.map(concurrent_client, range(4)))
+            for name in ("get_health_summary", "list_processes", "diagnose_host", "get_agent_status"):
+                if name in names:
+                    result = rpc("tools/call", name=name, arguments={})
+                    peak = max(peak, rss())
+            goroutines = result["structuredContent"]["goroutines"]
+            fds = len(list((proc / "fd").iterdir()))
+            elapsed = int(time.monotonic() - start)
+            if cycles == 0:
+                initial = fds, goroutines
+            if cycles % 60 == 0 or elapsed >= duration:
+                print(json.dumps(dict(seconds=elapsed, parallel_clients=4, cycles=cycles+1, fds=fds, goroutines=goroutines,
+                                      rss_kib=rss(), peak_kib=peak)), flush=True)
+            if elapsed >= duration:
+                break
+            cycles += 1
+            time.sleep(min(10, duration - elapsed))
     if used >= 0.1 or idle >= 20480 or peak >= 51200 or fds > initial[0]+4 or goroutines > initial[1]+8:
         raise RuntimeError("Resource budget exceeded")
 

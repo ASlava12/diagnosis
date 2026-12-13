@@ -64,6 +64,9 @@ func programArgsBytes(args map[string]any) ([]byte, error) {
 		return nil, errors.New("code_mode program is required")
 	}
 	if v, ok := args["program"]; ok {
+		if len(args) != 1 {
+			return nil, errors.New("use either program or inline steps")
+		}
 		switch x := v.(type) {
 		case string:
 			return []byte(x), nil

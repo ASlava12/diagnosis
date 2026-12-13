@@ -154,3 +154,16 @@ func TestSharedProgramBudget(t *testing.T) {
 		t.Fatal("repeated references bypassed budget")
 	}
 }
+
+func TestRejectAmbiguousProgram(t *testing.T) {
+	valid := `{"steps":[{"id":"x","op":"object","fields":{"ok":"literal"}}]}`
+	for _, args := range []map[string]any{
+		{"program": valid, "steps": []any{}},
+		{"program": valid + " {}"},
+		{"program": `{"version":1,"version":1,"steps":[{"id":"x","op":"object","fields":{"ok":"literal"}}]}`},
+	} {
+		if _, err := ProgramFromArgs(args); err == nil {
+			t.Fatal(args)
+		}
+	}
+}

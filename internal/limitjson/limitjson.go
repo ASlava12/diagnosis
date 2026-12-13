@@ -5,8 +5,9 @@ package limitjson
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
+	"io"
 )
 
 // Validate checks that raw JSON is not deeper than maxDepth and does not
@@ -19,33 +20,23 @@ func Validate(raw []byte, maxDepth, maxValues int) error {
 	if maxValues <= 0 {
 		maxValues = 200000
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	depth := 0
-	count := 0
-	for {
-		tok, err := dec.Token()
+	dec := jsontext.NewDecoder(bytes.NewReader(raw))
+	for count := 0; ; count++ {
+		depth := dec.StackDepth()
+		_, err := dec.ReadToken()
+		if err == io.EOF && count > 0 {
+			return nil
+		}
 		if err != nil {
-			if err.Error() == "EOF" {
-				return nil
-			}
 			return err
 		}
-		switch t := tok.(type) {
-		case json.Delim:
-			switch t {
-			case '{', '[':
-				depth++
-				if depth > maxDepth {
-					return fmt.Errorf("json nesting depth %d exceeds limit %d", depth, maxDepth)
-				}
-			case '}', ']':
-				depth--
-			}
-			count++
-		default:
-			count++
+		if depth == 0 && count > 0 {
+			return fmt.Errorf("multiple JSON values")
 		}
-		if count > maxValues {
+		if dec.StackDepth() > maxDepth {
+			return fmt.Errorf("json nesting exceeds limit %d", maxDepth)
+		}
+		if count >= maxValues {
 			return fmt.Errorf("json contains more than %d values", maxValues)
 		}
 	}

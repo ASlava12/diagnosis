@@ -38,6 +38,11 @@ func (s *Service) Call(ctx context.Context, name string, args result) (any, erro
 		defer s.runtimeState.active.Add(-1)
 	}
 	if s.Compact {
+		if name == "discover_metrics" || name == "get_metrics" {
+			if err := s.validateInput(name, args); err != nil {
+				return nil, err
+			}
+		}
 		switch name {
 		case "discover_metrics":
 			names := s.metrics()
@@ -63,6 +68,9 @@ func (s *Service) Call(ctx context.Context, name string, args result) (any, erro
 
 func (s *Service) dispatch(ctx context.Context, name string, args result) (any, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.validateInput(name, args); err != nil {
 		return nil, err
 	}
 	if d := ttl[name]; d > 0 && len(args) == 0 && s.runtimeState != nil {

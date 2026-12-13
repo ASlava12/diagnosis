@@ -128,3 +128,16 @@ func TestToolErrorsStayPrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestMalformedArgumentsNeverDispatched(t *testing.T) {
+	handler := toolHandler(1024, func(context.Context, map[string]any) (any, error) {
+		t.Fatal("dispatched malformed input")
+		return nil, nil
+	})
+	for _, raw := range []string{"null", "[]", `{"name":"first","name":"second"}`, `{"args":{"name":"first","name":"second"}}`, `{}{}`} {
+		res, err := handler(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Arguments: []byte(raw)}})
+		if err != nil || !res.IsError {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+}

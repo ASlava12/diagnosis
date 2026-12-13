@@ -24,3 +24,14 @@ func TestValidateRejectsTooManyValues(t *testing.T) {
 		t.Fatal("expected value-count rejection")
 	}
 }
+
+func TestOneUnambiguousJSONValue(t *testing.T) {
+	for _, raw := range []string{"", " ", "[] {}", "true false", `{"a":1,"a":2}`, `{"outer":[{"name":"a","na\u006de":"b"}]}`, "[1", "{", "{\"a\":\"\xff\"}"} {
+		if err := Validate([]byte(raw), 30, 100); err == nil {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+	if err := Validate([]byte(`[{"a":1},{"a":2}]`), 2, 10); err != nil {
+		t.Fatal(err)
+	}
+}
