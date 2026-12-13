@@ -1,6 +1,6 @@
 # Optional hardware collector
 
-The MCP process reads a single file at `/run/diagnosis/smart.json`. A separate systemd timer starts `diagnosis-smart.service` after 15 seconds and every 15 minutes thereafter. MCP calls cannot change the schedule, choose devices to probe or launch a command. No hardware utility is included in the MCP container.
+The hardware snapshot is stored at `/run/diagnosis/smart.json`. A separate systemd timer starts `diagnosis-smart.service` after 15 seconds and every 15 minutes thereafter. MCP calls cannot change the schedule, choose devices to probe or launch a command. No hardware utility is included in the MCP container.
 
 ## Utility integrity
 
@@ -38,7 +38,7 @@ The first three tools report a **one-second sample** per collection cycle. Check
 
 ### Discovery and removal
 
-Optional tools require a valid snapshot at most 30 minutes old, usable data for the requested source and an executable file at its fixed path. Missing binaries, failed commands and unsupported output formats do not create tools. A removed binary hides its tools even if cached readings remain. A newly installed utility becomes visible after the next successful collection. The last good sample can survive a failed publication until expiry.
+Optional tools require a valid snapshot at most 30 minutes old, usable data for the requested source and an executable file at its fixed path. Missing binaries, failed commands and unsupported output formats do not create tools. A removed binary hides its tools even if cached readings remain. A newly installed utility becomes visible after explicit hash approval and a successful collection. The last good sample can survive a failed publication until expiry.
 
 The server checks availability on discovery and dispatch, including Code Mode. Every 30 seconds it also checks for changes and sends MCP tool list notifications. Clients that ignore these notifications should refresh their tool list. SMART availability is checked separately for each recorded source. A sleeping drive can report `standby` with `available=false`. Missing readings never imply a passing health check.
 

@@ -1,13 +1,16 @@
 # Agent Diagnostic MCP
 
-Read-only Linux metrics for MCP clients. Version 0.7 requires **Linux amd64 or arm64** with seccomp filtering on all threads. The Ubuntu 12.04 package selects the legacy filter installation method. Build static binaries with Go 1.27.5. On unsupported platforms or if the sandbox cannot be installed, startup fails before listening.
+Read-only Linux metrics for MCP clients. Version 0.8 requires **Linux amd64 or arm64** with seccomp filtering on all threads. The Ubuntu 12.04 package selects the legacy filter installation method. Build static binaries with Go 1.27.5. On unsupported platforms or if the sandbox cannot be installed, startup fails before listening.
 
 - [Install Ubuntu DEBs or standalone binaries](docs/install.md)
 - [Choose Full or Compact mode, tune history and configure systemd or Docker diagnostics](docs/diagnostics.md)
 - [Download release assets](https://github.com/ASlava12/diagnosis/releases)
 
+**Upgrading external utilities** — The installer records [utility hashes](docs/hardware.md#utility-integrity). Review and refresh them after changing utility packages. A missing or mismatched executable disables the affected tools.
+
 ## What clients can do
 
+- Run one of nine fixed [diagnostic scenarios](docs/diagnostics.md#diagnostic-scenarios) with `diagnose_host`. Use `only_problems` for concise findings.
 - Query memory, load, uptime, CPU, OS, block devices, disk space, temperatures, processes, filesystems, interfaces and traffic counters.
 - Query selected kernel settings by exact name or filter. Call `get_sysctl` without arguments to discover available names.
 - Inspect the registry with `list_tools` and combine diagnostics with [Code Mode](docs/code_mode.md).
