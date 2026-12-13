@@ -3,9 +3,11 @@ package diag
 import (
 	"context"
 	"fmt"
+	"github.com/ASlava12/diagnosis/internal/snapshot"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDockerControllers(t *testing.T) {
@@ -70,5 +72,61 @@ func TestBoundedContainerScan(t *testing.T) {
 	scan := s.dockerGroups()
 	if !scan.Truncated || len(scan.Rows) != 256 {
 		t.Fatal("expected scan cap")
+	}
+}
+
+func TestCustomMountAndRootlessPodman(t *testing.T) {
+	s, root := newTestService(t)
+	mount := filepath.Join(s.BaseSys, "tenant")
+	id := strings.Repeat("b", 64)
+	writeFile(t, filepath.Join(root, "proc/self/mountinfo"), "41 29 0:33 / "+mount+" rw - cgroup2 cgroup rw")
+	base := filepath.Join(mount, "user.slice/user-1000.slice/user@1000.service/app.slice", "libpod-"+id+".scope")
+	for k, v := range map[string]string{"memory.current": "900", "memory.max": "max", "pids.max": "6", "cgroup.procs": "23\n24", "io.max": "8:2 rbps=3000 wbps=max", "io.stat": "8:2 rbytes=4096"} {
+		writeFile(t, filepath.Join(base, k), v)
+	}
+	rows := s.dockerGroups().Rows
+	if len(rows) != 1 {
+		t.Fatal(rows)
+	}
+	row := rows[0]
+	if row["runtime"] != "podman" || row["user_slice"] != true || row["io_limits"].(map[string]result)["8:2"]["rbps"] != "3000" || row["pids"].([]int)[1] != 24 {
+		t.Fatal(row)
+	}
+}
+
+func TestContainerDeltasAndScope(t *testing.T) {
+	_ = (&Service{}).Tools()
+	s, root := newTestService(t)
+	s.runtimeState = newRuntimeState()
+	id := strings.Repeat("c", 64)
+	st := snapshot.Status{Time: time.Now(), Containers: []snapshot.Container{{ID: id, Restarts: 1, State: "running"}}}
+	s.containerHealth(st, groupScan{})
+	st.Time = st.Time.Add(time.Minute)
+	st.Containers[0].Restarts = 4
+	for range 2 {
+		summary := s.containerHealth(st, groupScan{})
+		row := summary["containers"].([]result)[0]
+		if row["possible_restart_loop"] != true || row["restart_delta"] != uint64(3) || summary["problem_count"] != 1 {
+			t.Fatal(summary)
+		}
+	}
+	base := filepath.Join(root, "sys/fs/cgroup/docker", id)
+	writeFile(t, filepath.Join(base, "memory.events"), "oom_kill 4")
+	writeFile(t, filepath.Join(base, "cgroup.procs"), "33\n81")
+	s.sampleGroups()
+	writeFile(t, filepath.Join(base, "memory.events"), "oom_kill 6")
+	rows := s.cachedGroups()
+	if rows.Rows[0]["oom_kill_delta"] != uint64(2) {
+		t.Fatal(rows)
+	}
+	v, e := s.Call(t.Context(), "get_container_processes", result{"pid": 81})
+	if e != nil || len(v.(result)["processes"].([]result)) != 1 {
+		t.Fatal(v, e)
+	}
+	s.LinuxOnly = true
+	for _, tool := range []string{"get_container_health", "get_container_processes", "get_container_resources"} {
+		if _, e := s.Call(t.Context(), tool, nil); e == nil {
+			t.Fatal(tool)
+		}
 	}
 }

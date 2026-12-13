@@ -18,11 +18,12 @@ type cacheEntry struct {
 	until time.Time
 }
 type runtimeState struct {
-	start  time.Time
-	active atomic.Int64
-	mu     sync.Mutex
-	values map[string]cacheEntry
-	flight singleflight.Group
+	restarts, oom deltas
+	start         time.Time
+	active        atomic.Int64
+	mu            sync.Mutex
+	values        map[string]cacheEntry
+	flight        singleflight.Group
 }
 
 func newRuntimeState() *runtimeState {
@@ -71,10 +72,13 @@ func (r *runtimeState) fetch(ctx context.Context, key string, d time.Duration, f
 	}
 }
 func (s *Service) cachedGroups() groupScan {
+	if s.FS == nil || s.LinuxOnly {
+		return groupScan{}
+	}
 	if s.runtimeState == nil {
 		return s.dockerGroups()
 	}
-	v, _ := s.runtimeState.fetch(context.Background(), "docker", 3*time.Second, func() (any, error) { return s.dockerGroups(), nil })
+	v, _ := s.runtimeState.fetch(context.Background(), "docker", 3*time.Second, func() (any, error) { return s.sampleGroups(), nil })
 	return v.(groupScan)
 }
 

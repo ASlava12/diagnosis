@@ -61,6 +61,8 @@ func NewServer(opts Options) *mcp.Server {
 				schema = objectSchema(props)
 			case "get_service_resources", "get_service_status", "get_service_restarts", "list_failed_services":
 				schema = objectSchema(map[string]any{"name": stringProp("Optional exact service name including .service")})
+			case "get_container_processes":
+				schema = objectSchema(map[string]any{"pid": intProp("Optional PID in the visible process namespace.")})
 			case "list_processes":
 				schema = listProcessesSchema()
 			case "get_sysctl":
@@ -140,6 +142,8 @@ var descriptions = map[string]string{
 	"get_btrfs_status":         "Btrfs allocation and device errors, without filesystem UUIDs.",
 	"get_lvm_status":           "Read-only LVM inventory of physical volumes, groups and logical volumes.",
 	"get_zfs_health":           "ZFS pool and device health and read, write and checksum error counters.",
+	"get_container_health":     "Observed restart rates, possible restart loops, OOM deltas and explicit unlimited cgroup settings.",
+	"get_container_processes":  "Map visible PIDs to Docker and Podman IDs. Optional exact pid filter.",
 	"get_kernel_taint":         "Linux kernel taint bit mask.",
 	"get_entropy":              "Available kernel entropy in bits.",
 	"get_time_drift":           "Local chrony tracking offset and frequency estimates.",

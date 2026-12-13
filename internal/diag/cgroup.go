@@ -4,7 +4,9 @@ import (
 	"context"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ASlava12/diagnosis/internal/snapshot"
@@ -69,37 +71,99 @@ func (s *Service) isolation() result {
 	return out
 }
 
-// Probe only conventional controller paths. In hybrid layouts, merge by
-// full container ID and prefer the unified controller for duplicate fields.
-func (s *Service) dockerGroups() groupScan {
-	truncated := false
-	rows := map[string]result{}
-	for _, mount := range []string{"memory/", "cpu/", "cpuacct/", "cpu,cpuacct/", "cpuacct,cpu/", "pids/", "blkio/", "unified/", ""} {
-		for _, driver := range []string{"system.slice", "docker"} {
-			parent := filepath.Join(s.BaseSys, "fs/cgroup", mount, driver)
-			entries, more, _ := s.FS.readNames(parent, 2048)
-			truncated = truncated || more
-			scanned := 0
-			for _, name := range entries {
-				id := name
-				if driver == "system.slice" {
-					if !strings.HasPrefix(name, "docker-") || !strings.HasSuffix(name, ".scope") {
-						continue
-					}
-					id = name[7 : len(name)-6]
+type controllerRoot struct{ path, kind string }
+
+func (s *Service) controllerRoots() []controllerRoot {
+	var roots []controllerRoot
+	for line := range strings.SplitSeq(s.proc("self/mountinfo"), "\n") {
+		before, after, ok := strings.Cut(line, " - ")
+		f, opts := strings.Fields(before), strings.Fields(after)
+		if !ok || len(f) < 6 || len(opts) < 3 || !filepath.IsAbs(f[4]) || filepath.Clean(f[4]) != f[4] || strings.Contains(f[4], "\\") {
+			continue
+		}
+		if opts[0] != "cgroup" && opts[0] != "cgroup2" {
+			continue
+		}
+		if s.BaseProc == "/proc" {
+			if !isControllerMount(f[4], opts[0]) {
+				continue
+			}
+		} else if !strings.HasPrefix(f[4], s.BaseSys+"/") {
+			continue
+		}
+		if opts[0] == "cgroup2" {
+			roots = append(roots, controllerRoot{f[4], ""})
+		} else {
+			for _, key := range strings.Split(opts[2], ",") {
+				switch key {
+				case "memory", "cpu", "cpuacct", "pids", "blkio":
+					roots = append(roots, controllerRoot{f[4], key + "/"})
 				}
-				if !snapshot.ContainerID.MatchString(id) {
+			}
+		}
+		if len(roots) >= 16 {
+			break
+		}
+	}
+	if len(roots) == 0 {
+		for _, kind := range []string{"memory/", "cpu/", "cpuacct/", "cpu,cpuacct/", "cpuacct,cpu/", "pids/", "blkio/", "unified/", ""} {
+			roots = append(roots, controllerRoot{filepath.Join(s.BaseSys, "fs/cgroup", kind), kind})
+		}
+	}
+	// Unified controller values win in a hybrid hierarchy.
+	slices.SortStableFunc(roots, func(a, b controllerRoot) int {
+		return strings.Compare(strings.TrimPrefix(b.kind, "unified/"), strings.TrimPrefix(a.kind, "unified/"))
+	})
+	return roots
+}
+
+var containerScope = regexp.MustCompile(`^(docker|libpod)-([0-9a-f]{64})(?:\.scope)?$`)
+var userGroup = regexp.MustCompile(`^(user-[0-9]+\.slice|user@[0-9]+\.service|libpod-pod-[a-f0-9]{64}\.slice)$`)
+
+func (s *Service) dockerGroups() groupScan {
+	scan := groupScan{}
+	rows := map[string]result{}
+	budget := 256
+	for _, mount := range s.controllerRoots() {
+		if budget <= 0 {
+			scan.Truncated = true
+			break
+		}
+		fs := NewSafeFS(mount.path)
+		// In fixtures keep all symlink resolution inside the original safe root.
+		if s.BaseProc != "/proc" || strings.HasPrefix(mount.path, "/sys/") {
+			fs = s.FS
+		}
+		dirs := []string{mount.path}
+		for len(dirs) > 0 && budget > 0 {
+			parent := dirs[0]
+			dirs = dirs[1:]
+			budget--
+			entries, more, _ := fs.readNames(parent, 2048)
+			scan.Truncated = scan.Truncated || more
+			for _, name := range entries {
+				var id, engine string
+				if m := containerScope.FindStringSubmatch(name); m != nil {
+					engine, id = m[1], m[2]
+					if engine == "libpod" {
+						engine = "podman"
+					}
+				} else if filepath.Base(parent) == "docker" && snapshot.ContainerID.MatchString(name) {
+					id, engine = name, "docker"
+				} else {
+					if name == "docker" || name == "system.slice" || name == "user.slice" || name == "app.slice" || name == "docker.service" || name == "libpod_parent" || name == "machine.slice" || userGroup.MatchString(name) {
+						if len(dirs) < budget {
+							dirs = append(dirs, filepath.Join(parent, name))
+						} else {
+							scan.Truncated = true
+						}
+					}
 					continue
 				}
-				if scanned >= 512 {
-					truncated = true
-					break
-				}
-				scanned++
 				row := rows[id]
 				if row == nil {
 					if len(rows) >= 256 {
-						truncated = true
+						scan.Truncated = true
 						continue
 					}
 					row = result{"id": id}
@@ -109,29 +173,67 @@ func (s *Service) dockerGroups() groupScan {
 					if strings.Contains(file, "io.") {
 						limit = 64 << 10
 					}
-					b, err := s.FS.ReadFileLimited(filepath.Join(parent, name, file), limit+1)
-					if err != nil || int64(len(b)) > limit {
+					b, err := fs.ReadFileLimited(filepath.Join(parent, name, file), limit+1)
+					if err != nil {
+						return ""
+					}
+					if int64(len(b)) > limit {
+						scan.Truncated = true
 						return ""
 					}
 					return strings.TrimSpace(string(b))
 				}
-				groupCounters(row, mount, read)
-				if len(row) > 1 {
-					rows[id] = row
+				groupCounters(row, mount.kind, read)
+				if len(row) <= 1 {
+					continue
 				}
+				row["runtime"] = engine
+				if strings.Contains(parent, "/user.slice/") {
+					row["user_slice"] = true
+				}
+				if scan.pidCount >= 1024 {
+					scan.Truncated = true
+				}
+				if _, ok := row["pids"]; !ok && scan.pidCount < 1024 {
+					var ids []int
+					for pid := range strings.SplitSeq(read("cgroup.procs"), "\n") {
+						if n, e := strconv.ParseUint(pid, 10, 31); e == nil && n > 0 {
+							if len(ids) >= 64 || scan.pidCount >= 1024 {
+								scan.Truncated = true
+								break
+							}
+							ids = append(ids, int(n))
+							scan.pidCount++
+						}
+					}
+					if len(ids) > 0 {
+						row["pids"] = ids
+					}
+				}
+				rows[id] = row
 			}
 		}
 	}
-	var out []result
 	for _, id := range slices.Sorted(maps.Keys(rows)) {
-		out = append(out, rows[id])
+		row := rows[id]
+		var unlimited []string
+		for _, key := range []string{"memory.max", "pids.max", "cpu.max"} {
+			if v, _ := row[key].(string); v == "max" || strings.HasPrefix(v, "max ") {
+				unlimited = append(unlimited, key)
+			}
+		}
+		if len(unlimited) > 0 {
+			row["unlimited"] = unlimited
+		}
+		scan.Rows = append(scan.Rows, row)
 	}
-	return groupScan{out, truncated}
+	return scan
 }
 
 type groupScan struct {
 	Rows      []result
 	Truncated bool
+	pidCount  int
 }
 
 func groupCounters(row result, mount string, read func(string) string) {
@@ -163,10 +265,12 @@ func groupCounters(row result, mount string, read func(string) string) {
 	case "pids/":
 		keys = []string{"pids.current", "pids.max"}
 	case "blkio/":
+		ioLimits(row, read, true)
 		ioTotals(row, firstNonEmptyString(read("blkio.throttle.io_service_bytes"), read("blkio.io_service_bytes")))
 	default:
 		keys = []string{"memory.current", "memory.max", "pids.current", "pids.max", "cpu.max"}
 		stats = []string{"cpu.stat", "memory.events"}
+		ioLimits(row, read, false)
 		ioTotals(row, read("io.stat"))
 	}
 	for _, key := range keys {
@@ -213,5 +317,54 @@ func ioTotals(row result, data string) {
 	}
 	for k, v := range totals {
 		row[k] = v
+	}
+}
+
+var majorMinor = regexp.MustCompile(`^[0-9]+:[0-9]+$`)
+
+func ioLimits(row result, read func(string) string, legacy bool) {
+	limits := map[string]result{}
+	parse := func(data, key string) {
+		for line := range strings.SplitSeq(data, "\n") {
+			f := strings.Fields(line)
+			if len(f) < 2 || !majorMinor.MatchString(f[0]) {
+				continue
+			}
+			dev := f[0]
+			if len(limits) >= 16 && limits[dev] == nil {
+				row["io_limits_truncated"] = true
+				continue
+			}
+			for _, pair := range f[1:] {
+				k, v, _ := strings.Cut(pair, "=")
+				if key != "" {
+					k, v = key, pair
+				}
+				switch k {
+				case "rbps", "wbps", "riops", "wiops":
+				default:
+					continue
+				}
+				if _, err := strconv.ParseUint(v, 10, 64); err != nil && v != "max" {
+					continue
+				}
+				if limits[dev] == nil {
+					limits[dev] = result{}
+				}
+				limits[dev][k] = v
+			}
+		}
+	}
+	if legacy {
+		for _, op := range []string{"read", "write"} {
+			for _, unit := range []string{"bps", "iops"} {
+				parse(read("blkio.throttle."+op+"_"+unit+"_device"), op[:1]+unit)
+			}
+		}
+	} else {
+		parse(read("io.max"), "")
+	}
+	if len(limits) > 0 {
+		row["io_limits"] = limits
 	}
 }

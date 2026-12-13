@@ -2,7 +2,6 @@ package diag
 
 import (
 	"context"
-
 	"time"
 
 	"github.com/ASlava12/diagnosis/internal/snapshot"
@@ -93,12 +92,30 @@ func (s *Service) platformTools() map[string]handler {
 			return result{"containers": containers.Containers, "truncated": containers.Truncated, "collected_at": containers.Time}, nil
 		})
 	}
-	if s.FS != nil {
-		if rows := s.cachedGroups(); len(rows.Rows) > 0 {
-			out["get_container_resources"] = simple(func(context.Context) (any, error) {
-				return result{"containers": rows.Rows, "truncated": rows.Truncated}, nil
-			})
+	groups := s.cachedGroups()
+	if len(groups.Rows) > 0 {
+		out["get_container_resources"] = simple(func(context.Context) (any, error) {
+			return result{"containers": groups.Rows, "truncated": groups.Truncated}, nil
+		})
+		if groups.pidCount > 0 {
+			out["get_container_processes"] = func(ctx context.Context, args result) (any, error) {
+				pid := getInt(args, "pid", -1)
+				rows := []result{}
+				for _, g := range groups.Rows {
+					pids, _ := g["pids"].([]int)
+					for _, n := range pids {
+						if pid == -1 || pid == n {
+							rows = append(rows, result{"pid": n, "id": g["id"], "runtime": g["runtime"]})
+						}
+					}
+				}
+				return result{"processes": rows, "truncated": groups.Truncated}, ctx.Err()
+			}
 		}
+	}
+	if len(containers.Containers) > 0 || len(groups.Rows) > 0 {
+		health := s.containerHealth(containers, groups)
+		out["get_container_health"] = simple(func(context.Context) (any, error) { return health, nil })
 	}
 	return out
 }
@@ -133,13 +150,14 @@ func (s *Service) cachedHealth(record func(string, int, string), include func(st
 	if s.LinuxOnly || !include("docker") {
 		return
 	}
-	if st := s.status(snapshot.DockerFile); len(st.Containers) > 0 {
-		level := 1
-		for _, d := range st.Containers {
-			if d.OOM || d.Health == "unhealthy" || d.State == "restarting" || d.State == "dead" {
-				level = 2
-			}
+	st := s.status(snapshot.DockerFile)
+	groups := s.cachedGroups()
+	if len(st.Containers) > 0 || len(groups.Rows) > 0 {
+		summary := s.containerHealth(st, groups)
+		if summary["problem_count"].(int) > 0 {
+			record("docker", 2, "unhealthy, dead, restarting or OOM-killed containers")
+		} else if len(st.Containers) > 0 && !st.Truncated {
+			record("docker", 1, "")
 		}
-		record("docker", level, "unhealthy, dead, restarting or OOM-killed containers")
 	}
 }
