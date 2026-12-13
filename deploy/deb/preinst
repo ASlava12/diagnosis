@@ -29,5 +29,16 @@ if [ "$1" != upgrade ]; then
 fi
 mkdir -m 700 "$state"
 touch "$state/owned"
-if [ "$1" = upgrade ]; then touch "$state/migrated"; fi
+if [ "$1" = upgrade ]; then
+    for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
+        if present "$dir"; then touch "$state/keep-${dir##*/}"; fi
+    done
+    # 0.5 shipped this as a dpkg conffile. Adopt only the exact vendor
+    # version, so a locally edited job is never silently replaced.
+    job=/etc/init/agent-diagnostic.conf
+    if $legacy && [ -f "$job" ] && [ ! -L "$job" ] &&
+        [ "$(sha256sum "$job" | cut -d" " -f1)" = f1e6164191eb3078b0ccc7b619f35026410049859300bedbcf3135c6e8c85553 ]; then
+        record "$job" upstart
+    fi
+fi
 touch "$state/unpacked"

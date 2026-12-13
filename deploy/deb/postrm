@@ -2,8 +2,11 @@
 @COMMON@
 managed || exit 0
 case "$1" in
-    abort-install)
+    abort-install|abort-upgrade)
         [ -f "$state/unpacked" ] || exit 0
+        for marker in keep-diagnosis keep-diagnosis-status keep-diagnosis-docker upstart.sum; do
+            if [ -f "$state/$marker" ]; then unlink "$state/$marker"; fi
+        done
         unlink "$state/unpacked"
         unlink "$state/owned"
         rmdir "$state"
@@ -19,17 +22,17 @@ else
     discard "$conf/keys.txt" keys
 fi
 if [ -f "$state/config" ]; then rmdir "$conf" 2>/dev/null || true; rm "$state/config"; fi
-if [ ! -f "$state/migrated" ]; then
-    for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
-        [ -d "$dir" ] && [ ! -L "$dir" ] || continue
-        file=status.json
-        if [ "$dir" = /run/diagnosis ]; then file=smart.json; fi
-        for f in "$dir/$file" "$dir"/.smart-*; do if [ -f "$f" ]; then rm "$f"; fi; done
-        rmdir "$dir" 2>/dev/null || true
-    done
-else
-    rm "$state/migrated"
-fi
+for dir in /run/diagnosis /run/diagnosis-status /run/diagnosis-docker; do
+    if [ -f "$state/keep-${dir##*/}" ]; then
+        unlink "$state/keep-${dir##*/}"
+        continue
+    fi
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    file=status.json
+    if [ "$dir" = /run/diagnosis ]; then file=smart.json; fi
+    for f in "$dir/$file" "$dir"/.smart-*; do if [ -f "$f" ]; then rm "$f"; fi; done
+    rmdir "$dir" 2>/dev/null || true
+done
 for user in agent-diagnostic diagnosis-status; do
     if [ -f "$state/$user.user" ]; then
         if getent passwd "$user" | cmp -s - "$state/$user.user"; then
