@@ -8,6 +8,8 @@ sh install-diagnosis.sh --preflight
 test ! -e /var/lib/diagnosis-installer
 sh install-diagnosis.sh --no-start
 sh diagnosis-admin.sh --verify
+test -f /etc/diagnosis-utilities.sha256
+sh diagnosis-admin.sh --pin-utilities
 /usr/local/sbin/uninstall-diagnosis --dry-run
 sh install-diagnosis.sh --upgrade
 test -x /usr/local/bin/agent-diagnostic
@@ -23,6 +25,7 @@ test ! -e /usr/local/bin/agent-diagnostic
 test ! -e /usr/local/bin/diagnosis-smart
 test ! -e /usr/local/sbin/uninstall-diagnosis
 test ! -e /var/lib/diagnosis-installer
+test ! -e /etc/diagnosis-utilities.sha256
 test ! -e /etc/agent-diagnostic/keys.txt
 test ! -e /etc/agent-diagnostic/client.key
 test "$(cat /etc/agent-diagnostic/env)" = custom

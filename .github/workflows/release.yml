@@ -68,6 +68,7 @@ jobs:
             DIAG_TEST_START=1 sh deploy/deb/test.sh "$release" amd64
           done
           sh deploy/deb/test-standalone.sh amd64
+          sh deploy/deb/test-integrity.sh amd64
           sh deploy/deb/test-rollback.sh amd64
       - name: Verify enforcing policies in offline QEMU guests
         run: docker run --rm -v "$PWD:/src:ro" -w /src debian:bookworm-slim bash deploy/security/test-vm.sh

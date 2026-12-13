@@ -27,3 +27,20 @@ discard() {
     fi
 }
 upstart() { initctl version 2>/dev/null | grep -q upstart; }
+pins=/etc/diagnosis-utilities.sha256
+pin_utilities() (
+    managed
+    collector="$lib/diagnosis-smart"
+    if [ -f "$state/uninstall" ]; then collector=/usr/local/bin/diagnosis-smart; fi
+    if present "$pins"; then
+        trusted "$pins"
+        [ -f "$pins" ] && [ -f "$state/utilities.sum" ] && sha256sum -c --status "$state/utilities.sum" || exit 1
+    fi
+    tmp=$(mktemp /etc/.diagnosis-utilities.XXXXXXXX)
+    trap 'rm -f -- "$tmp"' EXIT
+    "$collector" --print-utility-hashes > "$tmp"
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$pins"
+    record "$pins" utilities
+    if [ -f "$state/selinux" ]; then restorecon "$pins"; fi
+)

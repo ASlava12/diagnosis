@@ -31,12 +31,16 @@ func (o *output) Write(p []byte) (int, error) {
 type command func(string, ...string) ([]byte, int)
 
 func run(path string, args ...string) ([]byte, int) {
-	if !snapshot.TrustedExecutable(path) {
+	file := snapshot.OpenVerified(path)
+	if file == nil {
 		return nil, -1
 	}
+	defer file.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Path = "/proc/self/fd/3"
+	cmd.ExtraFiles = []*os.File{file}
 	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/sbin:/usr/bin"}
 	cmd.WaitDelay = time.Second
 	var buf output
@@ -154,6 +158,15 @@ func collect(devices []string) error {
 func main() {
 	var err error
 	switch {
+	case len(os.Args) == 2 && os.Args[1] == "--print-utility-hashes":
+		err = snapshot.PrintManifest(os.Stdout)
+	case len(os.Args) == 2 && os.Args[1] == "--list-upstart":
+		data, code := run(snapshot.Initctl, "list")
+		if code != 0 {
+			err = snapshot.ErrInvalid
+		} else {
+			_, err = os.Stdout.Write(data)
+		}
 	case len(os.Args) == 2 && os.Args[1] == "--status":
 		err = status(nil)
 	case len(os.Args) == 2 && os.Args[1] == "--upstart":

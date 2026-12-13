@@ -2,6 +2,7 @@
 @COMMON@
 if [ "$1" = upgrade ] && managed; then exit 0; fi
 absent "$state"
+absent "$pins"
 if present "$conf"; then
     trusted "$conf"
     [ -d "$conf" ]

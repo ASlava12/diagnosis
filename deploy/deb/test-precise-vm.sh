@@ -45,11 +45,12 @@ if [ -s /previous.deb ]; then sha256sum -c /tmp/baseline; fi
 sleep 5
 /usr/lib/diagnosis/collect status
 grep -q '"manager":"upstart"' /run/diagnosis-status/status.json
+grep -q "\"units\"" /run/diagnosis-status/status.json
 /usr/lib/diagnosis/collect smart
 initctl status agent-diagnostic | grep start/running
 bash -c 'exec 3<>/dev/tcp/127.0.0.1/8443; printf "GET /healthz HTTP/1.0\r\n\r\n" >&3; cat <&3' | grep '200 OK'
 dpkg -r agent-diagnostic
-for p in /etc/init/agent-diagnostic.conf /etc/cron.d/diagnosis /var/lib/diagnosis-installer /run/diagnosis*; do test ! -e "$p"; done
+for p in /etc/diagnosis-utilities.sha256 /etc/init/agent-diagnostic.conf /etc/cron.d/diagnosis /var/lib/diagnosis-installer /run/diagnosis*; do test ! -e "$p"; done
 if [ -s /previous.deb ] && [ ! -e /tmp/managed ]; then
     sha256sum -c /tmp/baseline
     getent passwd agent-diagnostic >/dev/null

@@ -14,6 +14,7 @@ account() {
         getent group "$1" >"$state/$1.group"
     fi
 }
+if [ ! -f "$state/utilities.sum" ]; then pin_utilities; fi
 account diagnosis-status
 if $legacy; then account agent-diagnostic; fi
 if ! present "$conf"; then

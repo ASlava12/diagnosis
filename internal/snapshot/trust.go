@@ -8,7 +8,7 @@ import (
 
 // Fixed system paths only. Check both the lookup directories and the
 // resolved target, rejecting user-writable or privileged executables.
-func TrustedExecutable(path string) bool {
+func trustedPath(path string) bool {
 	if !filepath.IsAbs(path) {
 		return false
 	}

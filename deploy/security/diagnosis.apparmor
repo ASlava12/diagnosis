@@ -10,6 +10,7 @@ profile diagnosis_agent flags=(attach_disconnected,mediate_deleted) {
   /run/diagnosis/smart.json r,
   /run/diagnosis-{status,docker}/status.json r,
   /etc/ r,
+  /etc/diagnosis-utilities.sha256 r,
   /etc/{os-release,hostname,localtime,timezone} r,
   /usr/lib/{,os-release} r,
   /{usr/,}{sbin,bin}/* r,
@@ -33,6 +34,8 @@ profile diagnosis_agent flags=(attach_disconnected,mediate_deleted) {
 }
 
 profile diagnosis_smart flags=(attach_disconnected,mediate_deleted) {
+  /etc/diagnosis-utilities.sha256 r,
+  /{usr/,}{bin,sbin}/ r,
   #include <abstractions/base>
   /{usr/lib/diagnosis,usr/local/bin}/diagnosis-smart mr,
   /usr/sbin/{smartctl,nvme} rix,
@@ -49,6 +52,8 @@ profile diagnosis_smart flags=(attach_disconnected,mediate_deleted) {
 }
 
 profile diagnosis_status flags=(attach_disconnected,mediate_deleted) {
+  /etc/diagnosis-utilities.sha256 r,
+  /{usr/,}{bin,sbin}/ r,
   #include <abstractions/base>
   #include <abstractions/dbus-strict>
   /{usr/lib/diagnosis,usr/local/bin}/diagnosis-smart mr,

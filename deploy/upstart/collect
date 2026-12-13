@@ -14,8 +14,8 @@ if mkdir "$dir" 2>/dev/null; then
     chmod 2750 "$dir"
 fi
 [ ! -L "$dir" ] && [ "$(stat -c %U:%G "$dir")" = diagnosis-status:agent-diagnostic ] || exit 1
-if [ "${1:-}" = --status ] && initctl version 2>/dev/null | grep -q upstart; then
-    timeout 10 /sbin/initctl list | start-stop-daemon --start --exec /usr/lib/diagnosis/diagnosis-smart --chuid diagnosis-status -- --upstart
+if [ "${1:-}" = --status ] && [ -x /sbin/initctl ] && [ -d /etc/init ]; then
+    /usr/lib/diagnosis/diagnosis-smart --list-upstart | start-stop-daemon --start --user diagnosis-status --exec /usr/lib/diagnosis/diagnosis-smart --chuid diagnosis-status -- --upstart
     exit $?
 fi
-exec start-stop-daemon --start --exec /usr/lib/diagnosis/diagnosis-smart --chuid diagnosis-status -- "$@"
+exec start-stop-daemon --start --user diagnosis-status --exec /usr/lib/diagnosis/diagnosis-smart --chuid diagnosis-status -- "$@"

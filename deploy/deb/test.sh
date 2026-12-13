@@ -13,6 +13,8 @@ chmod 700 "$admin"
 test ! -e /var/lib/diagnosis-installer
 dpkg -i /tmp/agent.deb
 "$admin" --verify
+test -f /etc/diagnosis-utilities.sha256
+"$admin" --pin-utilities
 "$admin" --dry-run
 test -x /usr/lib/diagnosis/agent-diagnostic
 test -x /usr/lib/diagnosis/diagnosis-smart

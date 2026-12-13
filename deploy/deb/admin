@@ -49,10 +49,15 @@ preview() {
 }
 case "${1:-}" in
  --verify) verify ;;
+ --pin-utilities)
+    verify
+    exec 9<"$state"
+    flock -n 9
+    pin_utilities ;;
  --dry-run) preview ;;
  --check-removed)
     found=0
-    for p in "$state" "$lib" "$conf" /usr/local/bin/agent-diagnostic /usr/local/bin/diagnosis-smart /usr/local/sbin/uninstall-diagnosis /etc/init/agent-diagnostic.conf /etc/init.d/agent-diagnostic /etc/cron.d/diagnosis /run/diagnosis /run/diagnosis-* /etc/sysusers.d/diagnosis.conf /etc/systemd/system/diagnosis-* /etc/systemd/system/agent-diagnostic.service* /etc/systemd/system/*.wants/diagnosis-*.timer /etc/systemd/system/*.wants/agent-diagnostic.service /lib/systemd/system/agent-diagnostic.service /lib/systemd/system/diagnosis-*; do
+    for p in "$pins" "$state" "$lib" "$conf" /usr/local/bin/agent-diagnostic /usr/local/bin/diagnosis-smart /usr/local/sbin/uninstall-diagnosis /etc/init/agent-diagnostic.conf /etc/init.d/agent-diagnostic /etc/cron.d/diagnosis /run/diagnosis /run/diagnosis-* /etc/sysusers.d/diagnosis.conf /etc/systemd/system/diagnosis-* /etc/systemd/system/agent-diagnostic.service* /etc/systemd/system/*.wants/diagnosis-*.timer /etc/systemd/system/*.wants/agent-diagnostic.service /lib/systemd/system/agent-diagnostic.service /lib/systemd/system/diagnosis-*; do
         if present "$p"; then echo "review $p"; found=1; fi
     done
     for user in agent-diagnostic diagnosis-status; do
@@ -82,8 +87,11 @@ case "${1:-}" in
     done
     active=false
     if running; then active=true; fi
+    had_pins=false
+    if [ -f "$state/utilities.sum" ]; then had_pins=true; fi
     if dpkg -i "$2" && verify && stable; then exit 0; fi
     echo "Upgrade failed, restoring previous package" >&2
+    if ! $had_pins; then discard "$pins" utilities; fi
     dpkg -i "$3"
     if $active && ! running; then
         if [ -d /run/systemd/system ]; then systemctl restart "$unit"
@@ -91,5 +99,5 @@ case "${1:-}" in
         else /etc/init.d/agent-diagnostic start; fi
     fi
     exit 1 ;;
- *) echo "Use --preflight DEB, --upgrade-deb NEW PREVIOUS, --verify, --dry-run or --check-removed" >&2; exit 2 ;;
+ *) echo "Use --preflight DEB, --upgrade-deb NEW PREVIOUS, --verify, --pin-utilities, --dry-run or --check-removed" >&2; exit 2 ;;
 esac

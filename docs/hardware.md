@@ -2,6 +2,19 @@
 
 The MCP process reads a single file at `/run/diagnosis/smart.json`. A separate systemd timer starts `diagnosis-smart.service` after 15 seconds and every 15 minutes thereafter. MCP calls cannot change the schedule, choose devices to probe or launch a command. No hardware utility is included in the MCP container.
 
+## Utility integrity
+
+The DEB and standalone installers record SHA-256 digests of the supported utilities already present in `/etc/diagnosis-utilities.sha256`. Treat this first installation as a trust decision. Verify the host and utility packages first. The collector checks the root-owned file, directory permissions and hash before running a fixed command through its open file descriptor. This covers the executable itself. Interpreters, shared libraries and root access remain part of the trusted host.
+
+After installing or upgrading a utility, its tools stay hidden until an administrator approves the new inventory and a fresh sample is available. Review all changes first. On a packaged installation run
+
+```sh
+sudo /usr/lib/diagnosis/diagnosis-smart --print-utility-hashes | diff -u /etc/diagnosis-utilities.sha256 -
+sudo /usr/lib/diagnosis/admin --pin-utilities
+```
+
+For standalone installations use `/usr/local/bin/diagnosis-smart` and `sudo sh diagnosis-admin.sh --pin-utilities` from the verified release. The admin command refreshes **all** supported hashes. Agent upgrades preserve existing pins. If installing binaries manually, capture the reviewed output of `--print-utility-hashes` and install it as `/etc/diagnosis-utilities.sha256` owned by root with mode 0644. Remove it with the manual installation.
+
 ## Tools
 
 - `get_disk_smart` with `{}` lists configured disks. With `{"device":"/dev/nvme0n1"}` it returns a single cached record. The name must match a record exactly.

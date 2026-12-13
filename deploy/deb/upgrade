@@ -6,8 +6,15 @@ flock -n 9
 # cleanup body, but guard its public entry point before updating binaries.
 entry=/usr/local/sbin/uninstall-diagnosis
 sha256sum -c "$state/uninstall-diagnosis.sum"
-if ! grep -q -e '--dry-run' "$entry"; then
-    cmp "$state/uninstall" "$entry"
+if ! grep -q '^discard .* utilities$' "$state/uninstall"; then
+    # Retain the previous installer's cleanup list and add only our new file.
+    grep -q '^rm "[$]state/owned"$' "$state/uninstall"
+    sed '/^rm "[$]state\/owned"$/i\
+discard /etc/diagnosis-utilities.sha256 utilities
+' "$state/uninstall" > "$state/uninstall.new"
+    mv "$state/uninstall.new" "$state/uninstall"
+fi
+if ! grep -q -e '--dry-run' "$entry" || ! grep -q '^discard .* utilities$' "$entry"; then
     wrapper=$(mktemp /usr/local/sbin/.diagnosis.XXXXXXXX)
     trap 'unlink "$wrapper"' EXIT
     cat > "$wrapper" <<'END_WRAPPER'
@@ -35,7 +42,10 @@ for name in agent-diagnostic diagnosis-smart; do
     cp -p "/usr/local/bin/$name" "$backup/$name"
     install -m 755 "$name-linux-$arch" "$backup/$name.new"
 done
+had_pins=false
+if [ -f "$state/utilities.sum" ]; then had_pins=true; fi
 restore_update() {
+    if ! $had_pins; then discard "$pins" utilities; fi
     for name in agent-diagnostic diagnosis-smart; do
         mv -f "$backup/$name" "/usr/local/bin/$name"
         record "/usr/local/bin/$name" "$name"
@@ -49,6 +59,7 @@ for name in agent-diagnostic diagnosis-smart; do
     mv -f "$backup/$name.new" "/usr/local/bin/$name"
     record "/usr/local/bin/$name" "$name"
 done
+if ! $had_pins; then pin_utilities; fi
 if $active; then
     systemctl restart agent-diagnostic
     sleep 4

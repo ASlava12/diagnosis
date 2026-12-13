@@ -4,3 +4,4 @@
 /run/diagnosis-status(/.*)? gen_context(system_u:object_r:diagnosis_status_runtime_t,s0)
 /run/diagnosis-docker(/.*)? gen_context(system_u:object_r:diagnosis_docker_runtime_t,s0)
 /run/credentials/agent-diagnostic\.service(/.*)? gen_context(system_u:object_r:diagnosis_credential_t,s0)
+/etc/diagnosis-utilities\.sha256 -- gen_context(system_u:object_r:diagnosis_pins_t,s0)

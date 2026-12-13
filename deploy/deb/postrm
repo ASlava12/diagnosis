@@ -15,6 +15,7 @@ case "$1" in
     *) exit 0 ;;
 esac
 if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+discard "$pins" utilities
 if [ -L "$conf" ]; then
     for key in client keys; do if [ -f "$state/$key.sum" ]; then unlink "$state/$key.sum"; fi; done
 else

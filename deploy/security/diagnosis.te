@@ -34,6 +34,12 @@ dev_read_sysfs(diagnosis_agent_t)
 dev_read_urand(diagnosis_agent_t)
 fs_read_cgroup_files(diagnosis_agent_t)
 files_read_etc_files(diagnosis_agent_t)
+type diagnosis_pins_t;
+files_type(diagnosis_pins_t)
+allow { diagnosis_agent_t diagnosis_status_t diagnosis_smart_t } diagnosis_pins_t:file read_file_perms;
+files_search_etc(diagnosis_status_t)
+files_search_etc(diagnosis_smart_t)
+corecmd_read_bin_files(diagnosis_agent_t)
 files_read_usr_files(diagnosis_agent_t)
 files_search_runtime(diagnosis_agent_t)
 init_read_runtime_files(diagnosis_agent_t)

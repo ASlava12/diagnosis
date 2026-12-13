@@ -27,6 +27,7 @@ remove_policy() {
     if [ -f "$state/selinux" ]; then
         semodule -r diagnosis
         restorecon "$lib/agent-diagnostic" "$lib/diagnosis-smart"
+        if [ -f "$pins" ]; then restorecon "$pins"; fi
         unlink "$state/selinux"
     fi
     systemctl daemon-reload
@@ -69,6 +70,7 @@ else
     semodule -i "$2"
     touch "$state/selinux"
     restorecon "$lib/agent-diagnostic" "$lib/diagnosis-smart"
+    if [ -f "$pins" ]; then restorecon "$pins"; fi
 fi
 for name in $units; do
     dir=/etc/systemd/system/$name.service.d
