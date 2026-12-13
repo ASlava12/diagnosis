@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 arch=$1
-tar -C dist/release -cf - diagnosis-admin.sh install-diagnosis.sh "agent-diagnostic-linux-$arch" "diagnosis-smart-linux-$arch" "agent-diagnostic_${VERSION:-0.8.0}-1+ubuntu22.04_${arch}.deb" |
+tar -C dist/release -cf - diagnosis-admin.sh install-diagnosis.sh "agent-diagnostic-linux-$arch" "diagnosis-smart-linux-$arch" "agent-diagnostic_${VERSION:-0.9.0}-1+ubuntu22.04_${arch}.deb" |
 docker run --rm --platform "linux/$arch" --network none -i ubuntu:22.04 bash -ec '
 tar xf - 2>/dev/null
 sh install-diagnosis.sh --no-start
