@@ -16,6 +16,9 @@ func (s *Service) infrastructure(request string) map[string]handler {
 		return out
 	}
 	for name, fn := range map[string]func() result{
+		"get_bonding_status":     func() result { return s.linkGroups(true) },
+		"get_bridge_status":      func() result { return s.linkGroups(false) },
+		"get_network_saturation": s.saturation, "get_tcp_retransmissions": s.retransmissions, "get_socket_pressure": s.socketPressure,
 		"get_virtualization": s.virtualization, "get_hugepages": s.hugepages, "get_numa_balance": s.numaBalance,
 		"get_balloon_memory": s.balloonMemory, "get_cpu_steal": s.cpuSteal,
 		"get_raid_rebuild": s.raidRebuild, "get_disk_queue": s.diskQueue, "get_inode_exhaustion": s.inodeExhaustion,

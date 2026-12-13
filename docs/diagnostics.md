@@ -96,3 +96,9 @@ Identical concurrent default queries share one collection. Cache lifetimes are o
 `get_virtualization` reports positive DMI, CPU flag or Xen indicators. An absent indicator leaves the environment unknown. `get_cpu_steal` uses aggregate [CPU accounting](https://docs.kernel.org/filesystems/proc.html) since boot and excludes duplicate guest fields from the total. `get_hugepages` reports pool counts and memory in KiB. `get_balloon_memory` counts page events since boot. These counters do not measure current balloon size. `get_numa_balance` reports [allocation locality](https://docs.kernel.org/admin-guide/numastat.html) per visible NUMA node.
 
 `get_disk_queue` shows [I/O requests currently in progress](https://docs.kernel.org/admin-guide/iostats.html). `get_raid_rebuild` appears when Linux MD reports a percentage for an active operation. `get_inode_exhaustion` applies the configured warning and critical percentages to filesystems with usable inode counts.
+
+## Network intervals
+
+`get_bonding_status` and `get_bridge_status` read interface membership and state from sysfs. `get_socket_pressure` compares TCP socket memory in pages with the kernel thresholds. Crossing the middle threshold is an observation, without a claim about the kernel's current pressure mode.
+
+With history enabled, two recent samples retain counters for up to 64 non-loopback interfaces in addition to the fixed history ring. `get_network_saturation` reports receive and transmit separately in bits per second and as percentages of the reported link speed. Virtual interfaces can have synthetic speeds. `get_tcp_retransmissions` reports host TCP segment deltas and retransmits per second. Both tools require two valid samples. Rates are omitted when counters decrease, the interval is invalid or the newest sample is older than 30 seconds.

@@ -21,7 +21,7 @@ var scenarios = map[string]scenario{
 	"memory_pressure":     {[]string{"memory", "pressure", "oom"}, []string{"get_memory", "get_swap_stats", "get_oom_events"}, "memory"},
 	"disk_full":           {[]string{"space", "inodes", "filesystems"}, []string{"get_disk_usage", "get_inode_exhaustion"}, ""},
 	"disk_latency":        {[]string{"pressure", "raid", "smart"}, []string{"get_disk_latency", "get_disk_queue", "get_raid_rebuild", "get_blocked_processes"}, "io"},
-	"network_degradation": {[]string{"conntrack"}, []string{"get_network_errors", "get_conntrack_usage", "get_network_summary"}, ""},
+	"network_degradation": {[]string{"conntrack"}, []string{"get_network_errors", "get_conntrack_usage", "get_network_summary", "get_network_saturation", "get_tcp_retransmissions", "get_socket_pressure"}, ""},
 	"container_problems":  {[]string{"docker"}, []string{"list_containers", "get_container_resources"}, ""},
 	"hardware_health":     {[]string{"smart", "temperature", "raid"}, []string{"get_temperatures", "get_raid_status", "get_disk_smart"}, ""},
 }

@@ -25,9 +25,10 @@ type point struct {
 
 type ring struct {
 	sync.Mutex
-	points      [360]point
-	next, count int
-	total, idle uint64
+	previous, latest *networkPoint
+	points           [360]point
+	next, count      int
+	total, idle      uint64
 }
 
 func (s *Service) sample() {
@@ -57,7 +58,8 @@ func (s *Service) sample() {
 	}
 	p.SwapIn, _ = v["pswpin"].(uint64)
 	p.SwapOut, _ = v["pswpout"].(uint64)
-	for _, line := range strings.Split(s.proc("net/dev"), "\n") {
+	dev := s.proc("net/dev")
+	for _, line := range strings.Split(dev, "\n") {
 		name, row, ok := strings.Cut(line, ":")
 		cols := strings.Fields(row)
 		if ok && strings.TrimSpace(name) != "lo" && len(cols) >= 9 {
@@ -65,8 +67,10 @@ func (s *Service) sample() {
 			p.TX += parseUint(cols[8])
 		}
 	}
+	net := s.networkPoint(dev)
 	r := s.history
 	r.Lock()
+	r.previous, r.latest = r.latest, net
 	defer r.Unlock()
 	if r.total > 0 && total > r.total && idle >= r.idle {
 		p.CPU = 100 - pct(min(idle-r.idle, total-r.total), total-r.total)
