@@ -1,14 +1,14 @@
 Package: agent-diagnostic
-Version: 1.0.0-1+ubuntu26.04
+Version: 1.0.1-1+ubuntu26.04
 Architecture: arm64
 Section: admin
 Priority: optional
 Maintainer: Diagnosis maintainers <noreply@users.noreply.github.com>
-Installed-Size: 18642
+Installed-Size: 18648
 Depends: coreutils, passwd, diffutils, util-linux
 Description: Read-only diagnostic MCP service for Ubuntu 26.04
  Static Go daemon with mandatory Linux seccomp filtering on all threads.
-Filename: pool/agent-diagnostic_1.0.0-1+ubuntu26.04_arm64.deb
-Size: 10197284
-SHA256: 951cdee522be9e3d744c51ae036d97a609140067bb6244d72b9209778d8a0257
+Filename: pool/agent-diagnostic_1.0.1-1+ubuntu26.04_arm64.deb
+Size: 10210442
+SHA256: abde80934e41586414ab8c10aecbaa667bd1a278cb02437b7fd7d0928932a269
 

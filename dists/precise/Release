@@ -2,9 +2,9 @@ Origin: Diagnosis
 Label: Diagnosis
 Suite: precise
 Codename: precise
-Date: Sun, 13 Dec 2026 20:54:27 GMT
+Date: Mon, 14 Dec 2026 08:06:38 GMT
 Architectures: amd64
 Components: main
 SHA256:
- 348f0c2abfaadb952aef2bdc55c35409f45b3e88f26bb4c263b406dc9ef47966 537 main/binary-amd64/Packages
- f0cdaa068a59d930635c06f06977e83bc4274d2a0a0074337d0ab153681978c8 381 main/binary-amd64/Packages.gz
+ 14d126ad9dd65770edb229f38661516331e2c60027f6590759b0020b0ddbf724 537 main/binary-amd64/Packages
+ ebf3dc38ac5eb040e05d8cf9b0586d15d830fddb4f3a7ff71b988e421a970812 380 main/binary-amd64/Packages.gz

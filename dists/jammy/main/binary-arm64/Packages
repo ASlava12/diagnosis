@@ -1,14 +1,14 @@
 Package: agent-diagnostic
-Version: 1.0.0-1+ubuntu22.04
+Version: 1.0.1-1+ubuntu22.04
 Architecture: arm64
 Section: admin
 Priority: optional
 Maintainer: Diagnosis maintainers <noreply@users.noreply.github.com>
-Installed-Size: 18642
+Installed-Size: 18648
 Depends: coreutils, passwd, diffutils, util-linux
 Description: Read-only diagnostic MCP service for Ubuntu 22.04
  Static Go daemon with mandatory Linux seccomp filtering on all threads.
-Filename: pool/agent-diagnostic_1.0.0-1+ubuntu22.04_arm64.deb
-Size: 10197808
-SHA256: bbf61baffd87007aa1f21ec9055f8cd91b38f5a51046c67fa6a51f6a04bfd063
+Filename: pool/agent-diagnostic_1.0.1-1+ubuntu22.04_arm64.deb
+Size: 10210180
+SHA256: 0c8b9eb8776965f150e1fd35ec75b951b602630d15e6ca981c47b8717b9d2c01
 

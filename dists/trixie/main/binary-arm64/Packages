@@ -1,14 +1,14 @@
 Package: agent-diagnostic
-Version: 1.0.0-1+debian13
+Version: 1.0.1-1+debian13
 Architecture: arm64
 Section: admin
 Priority: optional
 Maintainer: Diagnosis maintainers <noreply@users.noreply.github.com>
-Installed-Size: 18642
+Installed-Size: 18648
 Depends: coreutils, passwd, diffutils, util-linux
 Description: Read-only diagnostic MCP service for Debian 13
  Static Go daemon with mandatory Linux seccomp filtering on all threads.
-Filename: pool/agent-diagnostic_1.0.0-1+debian13_arm64.deb
-Size: 10197280
-SHA256: 75f2271eaaec18dd8c0b93d9b4740ae61e044dd0a9b0be7d2445c0af474592c4
+Filename: pool/agent-diagnostic_1.0.1-1+debian13_arm64.deb
+Size: 10210436
+SHA256: 0cff4bf3edfdccc502197c3de60ecf5010384b12c18b7130a23bd1d9d08b5521
 

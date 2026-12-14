@@ -1,14 +1,14 @@
 Package: agent-diagnostic
-Version: 1.0.0-1+ubuntu20.04
+Version: 1.0.1-1+ubuntu20.04
 Architecture: arm64
 Section: admin
 Priority: optional
 Maintainer: Diagnosis maintainers <noreply@users.noreply.github.com>
-Installed-Size: 18642
+Installed-Size: 18648
 Depends: coreutils, passwd, diffutils, util-linux
 Description: Read-only diagnostic MCP service for Ubuntu 20.04
  Static Go daemon with mandatory Linux seccomp filtering on all threads.
-Filename: pool/agent-diagnostic_1.0.0-1+ubuntu20.04_arm64.deb
-Size: 10197794
-SHA256: 88ee3b83a53eb377cba7f3cc56a6ce37fffb2a5ba67e25bf696fccf2a58cad49
+Filename: pool/agent-diagnostic_1.0.1-1+ubuntu20.04_arm64.deb
+Size: 10210170
+SHA256: 04869c4b88b6f0592f52fdff366bfc3c63780fe0e193469db963950549d558c5
 
