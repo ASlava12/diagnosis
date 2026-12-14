@@ -73,34 +73,39 @@ func simple(fn func(context.Context) (any, error)) handler {
 	return func(ctx context.Context, _ map[string]any) (any, error) { return fn(ctx) }
 }
 
-// Both MCP and Code Mode dispatch exclusively through this registry.
-func (s *Service) registry() map[string]handler {
-	tools := map[string]handler{
-		"get_agent_status":    simple(s.agentStatus),
-		"get_health_summary":  s.healthSummary,
-		"diagnose_host":       s.diagnose,
-		"get_disk_inodes":     s.inodes,
-		"list_processes":      s.ListProcesses,
-		"get_sysctl":          s.Sysctl,
-		"get_memory":          simple(s.Memory),
-		"get_load":            simple(s.Load),
-		"get_capabilities":    simple(s.capabilities),
-		"get_uptime":          simple(s.Uptime),
-		"list_disks":          simple(s.ListDisks),
-		"get_disk_usage":      s.DiskUsage,
-		"get_temperatures":    simple(s.Temperatures),
-		"get_interfaces":      simple(s.Interfaces),
-		"get_network_summary": simple(s.NetworkSummary),
-		"get_system_info":     simple(s.SystemInfo),
-		"get_cpu_info":        simple(s.CPUInfo),
-		"list_filesystems":    simple(s.Filesystems),
-		"code_mode":           s.CodeMode,
-		"list_tools":          s.ListTools,
+// Keep method expressions, not bound methods. Full and Linux-only servers
+// share the table but must always dispatch on their own service.
+type coreHandler func(*Service, context.Context, result) (any, error)
+
+func noArgs(f func(*Service, context.Context) (any, error)) coreHandler {
+	return func(s *Service, ctx context.Context, _ result) (any, error) { return f(s, ctx) }
+}
+
+var coreTools map[string]coreHandler
+
+func init() {
+	coreTools = map[string]coreHandler{
+		"get_agent_status":    noArgs((*Service).agentStatus),
+		"get_health_summary":  (*Service).healthSummary,
+		"diagnose_host":       (*Service).diagnose,
+		"get_disk_inodes":     (*Service).inodes,
+		"list_processes":      (*Service).ListProcesses,
+		"get_sysctl":          (*Service).Sysctl,
+		"get_memory":          noArgs((*Service).Memory),
+		"get_load":            noArgs((*Service).Load),
+		"get_capabilities":    noArgs((*Service).capabilities),
+		"get_uptime":          noArgs((*Service).Uptime),
+		"list_disks":          noArgs((*Service).ListDisks),
+		"get_disk_usage":      (*Service).DiskUsage,
+		"get_temperatures":    noArgs((*Service).Temperatures),
+		"get_interfaces":      noArgs((*Service).Interfaces),
+		"get_network_summary": noArgs((*Service).NetworkSummary),
+		"get_system_info":     noArgs((*Service).SystemInfo),
+		"get_cpu_info":        noArgs((*Service).CPUInfo),
+		"list_filesystems":    noArgs((*Service).Filesystems),
+		"code_mode":           (*Service).CodeMode,
+		"list_tools":          (*Service).ListTools,
 	}
-	if s.history != nil {
-		tools["get_metrics_history"] = s.recent
-	}
-	return tools
 }
 
 func (s *Service) ListTools(ctx context.Context, args map[string]any) (any, error) {

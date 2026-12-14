@@ -41,11 +41,15 @@ func (s *Service) linuxTools(requested string) map[string]handler {
 	return out
 }
 
-func (s *Service) pressure() result {
+func (s *Service) pressure() result { return s.pressureFor("") }
+func (s *Service) pressureFor(only string) result {
 	out := result{}
 	for _, resource := range []string{"cpu", "io", "memory"} {
+		if only != "" && only != resource {
+			continue
+		}
 		levels := result{}
-		for _, line := range strings.Split(s.proc("pressure/"+resource), "\n") {
+		for line := range strings.SplitSeq(s.proc("pressure/"+resource), "\n") {
 			f := strings.Fields(line)
 			if len(f) < 2 || f[0] != "some" && f[0] != "full" {
 				continue
@@ -351,12 +355,9 @@ func (s *Service) healthFor(ctx context.Context, plan scenario) (any, error) {
 		}
 	}
 	if include("pressure") {
-		if p := s.pressure(); len(p) > 0 {
+		if p := s.pressureFor(plan.pressure); len(p) > 0 {
 			level := 0
-			for resource, v := range p {
-				if plan.pressure != "" && resource != plan.pressure {
-					continue
-				}
+			for _, v := range p {
 				if some, ok := v.(result)["some"].(result); ok {
 					if x, ok := some["avg60"].(float64); ok {
 						level = max(level, 1)

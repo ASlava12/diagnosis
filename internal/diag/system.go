@@ -199,7 +199,7 @@ func setNested(root map[string]any, parts []string, value any) {
 
 func (s *Service) kvFile(path string) map[string]string {
 	out := map[string]string{}
-	for _, line := range strings.Split(s.readTrim(path), "\n") {
+	for line := range strings.SplitSeq(s.readTrim(path), "\n") {
 		key, value, ok := strings.Cut(line, ":")
 		if !ok {
 			continue
@@ -210,11 +210,10 @@ func (s *Service) kvFile(path string) map[string]string {
 }
 
 func parseFirstUint(s string) uint64 {
-	fields := strings.Fields(s)
-	if len(fields) == 0 {
-		return 0
+	for field := range strings.FieldsSeq(s) {
+		return parseUint(field)
 	}
-	return parseUint(fields[0])
+	return 0
 }
 
 func compileFilter(patterns ...string) (func(string) bool, error) {

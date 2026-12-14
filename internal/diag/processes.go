@@ -1,6 +1,7 @@
 package diag
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -50,7 +52,9 @@ func (s *Service) ListProcesses(ctx context.Context, rawArgs map[string]any) (an
 	if err != nil {
 		return nil, err
 	}
-	scan := processScan{root: root, rel: rel, users: s.processUsers()}
+	buf := processBuffers.Get().(*[8192]byte)
+	defer func() { clear(buf[:]); processBuffers.Put(buf) }()
+	scan := processScan{root: root, rel: rel, users: s.processUsers(), buf: buf}
 	hz := float64(s.clockTicksPerSec())
 	uptimeSeconds := s.uptimeSeconds()
 	procs := make([]ProcessInfo, 0, len(pids))
@@ -146,6 +150,9 @@ func processIDs(ctx context.Context, root *os.Root, rel string, limit int) ([]in
 		}
 		names, err := dir.Readdirnames(128)
 		for _, name := range names {
+			if len(name) == 0 || name[0] < '0' || name[0] > '9' {
+				continue
+			}
 			pid, e := strconv.Atoi(name)
 			if e != nil || pid <= 0 {
 				continue
@@ -164,24 +171,27 @@ func processIDs(ctx context.Context, root *os.Root, rel string, limit int) ([]in
 	}
 }
 
+var processBuffers = sync.Pool{New: func() any { return new([8192]byte) }}
+
 type processScan struct {
 	root  *os.Root
 	rel   string
 	users map[string]string
-	buf   [8192]byte
+	buf   *[8192]byte
 }
 
-func (s *processScan) read(pid int, file string) string {
+// read returns a view into the scan buffer, valid until the next read.
+func (s *processScan) read(pid int, file string) []byte {
 	f, err := s.root.Open(filepath.Join(s.rel, strconv.Itoa(pid), file))
 	if err != nil {
-		return ""
+		return nil
 	}
 	defer f.Close()
 	n, err := io.ReadFull(f, s.buf[:])
 	if err != nil && err != io.ErrUnexpectedEOF {
-		return ""
+		return nil
 	}
-	return strings.TrimSpace(string(s.buf[:n]))
+	return bytes.TrimSpace(s.buf[:n])
 }
 
 func (s *processScan) readProcess(ctx context.Context, pid int, hz float64, uptimeSeconds float64) ProcessInfo {
@@ -191,11 +201,12 @@ func (s *processScan) readProcess(ctx context.Context, pid int, hz float64, upti
 
 	p := ProcessInfo{PID: pid}
 
-	stat := s.read(pid, "stat")
+	stat := string(s.read(pid, "stat"))
 	if stat == "" {
 		return ProcessInfo{}
 	}
-	fields := fieldsAfterComm(stat)
+	var storage [22]string
+	fields := fieldsAfterComm(stat, &storage)
 	if open := strings.IndexByte(stat, '('); open >= 0 {
 		if close := strings.LastIndexByte(stat, ')'); close > open {
 			p.Name = stat[open+1 : close]
@@ -225,38 +236,30 @@ func (s *processScan) readProcess(ctx context.Context, pid int, hz float64, upti
 	}
 
 	status := s.read(pid, "status")
-	if status != "" {
-		for line := range strings.SplitSeq(status, "\n") {
-			key, value, ok := strings.Cut(line, ":")
-			if !ok {
-				continue
+	for line := range bytes.Lines(status) {
+		key, value, ok := bytes.Cut(line, []byte(":"))
+		if !ok {
+			continue
+		}
+		value = bytes.TrimSpace(value)
+		key = bytes.TrimSpace(key)
+		switch {
+		case bytes.EqualFold(key, []byte("Uid")):
+			for uid := range bytes.FieldsSeq(value) {
+				p.User = s.users[string(uid)]
+				if p.User == "" {
+					p.User = string(uid)
+				}
+				break
 			}
-			value = strings.TrimSpace(value)
-			switch strings.ToLower(strings.TrimSpace(key)) {
-			case "uid":
-				if fields := strings.Fields(value); len(fields) > 0 {
-					p.User = s.users[fields[0]]
-					if p.User == "" {
-						p.User = fields[0]
-					}
-				}
-			case "name":
-				if p.Name == "" {
-					p.Name = value
-				}
-			case "state":
-				if p.State == "" {
-					p.State = firstRune(value)
-				}
-			case "vmrss":
-				if p.RSSKB == 0 {
-					p.RSSKB = parseFirstUint(value)
-				}
-			case "threads":
-				if p.Threads == 0 {
-					p.Threads = int(parseUint(value))
-				}
-			}
+		case p.Name == "" && bytes.EqualFold(key, []byte("Name")):
+			p.Name = string(value)
+		case p.State == "" && bytes.EqualFold(key, []byte("State")):
+			p.State = firstRune(string(value))
+		case p.RSSKB == 0 && bytes.EqualFold(key, []byte("VmRSS")):
+			p.RSSKB = parseFirstUint(string(value))
+		case p.Threads == 0 && bytes.EqualFold(key, []byte("Threads")):
+			p.Threads = int(parseUint(string(value)))
 		}
 	}
 	if p.StartTime > 0 && hz > 0 && uptimeSeconds > 0 {
@@ -282,9 +285,10 @@ func (s *Service) processUsers() map[string]string {
 		if len(users) >= 16384 {
 			break
 		}
-		parts := strings.SplitN(line, ":", 4)
-		if len(parts) == 4 && users[parts[2]] == "" {
-			users[parts[2]] = parts[0]
+		name, rest, _ := strings.Cut(line, ":")
+		_, rest, _ = strings.Cut(rest, ":")
+		if uid, _, ok := strings.Cut(rest, ":"); ok && users[uid] == "" {
+			users[uid] = name
 		}
 	}
 	return users
@@ -375,10 +379,6 @@ func (s *processScan) sampleCPU(ctx context.Context, procs []ProcessInfo, sample
 	if sampleMS <= 0 {
 		return
 	}
-	before := make([]uint64, len(procs))
-	for i, p := range procs {
-		before[i] = p.UTime + p.STime
-	}
 	timer := time.NewTimer(time.Duration(sampleMS) * time.Millisecond)
 	defer timer.Stop()
 	select {
@@ -390,16 +390,17 @@ func (s *processScan) sampleCPU(ctx context.Context, procs []ProcessInfo, sample
 		if ctx.Err() != nil {
 			return
 		}
-		stat := s.read(p.PID, "stat")
-		fields := fieldsAfterComm(stat)
+		stat := string(s.read(p.PID, "stat"))
+		var storage [22]string
+		fields := fieldsAfterComm(stat, &storage)
 		if len(fields) <= 19 || parseUint(fields[19]) != p.StartTime {
 			continue
 		}
 		ut := parseUint(fields[11])
 		st := parseUint(fields[12])
 		total := ut + st
-		if total > before[i] {
-			delta := total - before[i]
+		if before := p.UTime + p.STime; total > before {
+			delta := total - before
 			procs[i].UTime = ut
 			procs[i].STime = st
 			procs[i].CPUPercent = float64(delta) / hz / float64(sampleMS) * 100000
@@ -407,7 +408,7 @@ func (s *processScan) sampleCPU(ctx context.Context, procs []ProcessInfo, sample
 	}
 }
 
-func fieldsAfterComm(stat string) []string {
+func fieldsAfterComm(stat string, storage *[22]string) []string {
 	open := strings.IndexByte(stat, '(')
 	if open < 0 {
 		return nil
@@ -416,7 +417,15 @@ func fieldsAfterComm(stat string) []string {
 	if close <= open {
 		return nil
 	}
-	return strings.Fields(stat[close+1:])
+	// The last field used is RSS. Ignore the remaining counters.
+	fields := storage[:0]
+	for field := range strings.FieldsSeq(stat[close+1:]) {
+		fields = append(fields, field)
+		if len(fields) == len(storage) {
+			break
+		}
+	}
+	return fields
 }
 
 func (s *Service) maxProcessScan() int {

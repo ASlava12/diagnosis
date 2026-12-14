@@ -41,16 +41,16 @@ func (s *Service) capabilities(ctx context.Context) (any, error) {
 		}
 	}
 	out["init"] = init
-	maps.Copy(out, s.isolation())
+	maps.Copy(out, s.isolation(s.proc("self/status")))
 	out["metrics"] = s.metrics()
 	return out, nil
 }
-func (s *Service) isolation() result {
+func (s *Service) isolation(status string) result {
 	out := result{"sandbox": s.Sandbox, "landlock": s.Landlock}
 	if v := s.sys("fs/selinux/enforce"); v != "" {
 		out["selinux_enforce"] = v
 	}
-	for _, line := range strings.Split(s.proc("self/status"), "\n") {
+	for line := range strings.SplitSeq(status, "\n") {
 		k, v, _ := strings.Cut(line, ":")
 		switch k {
 		case "Uid", "CapEff", "NoNewPrivs", "Seccomp", "Seccomp_filters":

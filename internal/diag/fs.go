@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
+	"sync"
 )
 
 // SafeFS selects the most specific root before resolving any symlinks.
@@ -39,13 +41,17 @@ func (s *SafeFS) root(path string) (*os.Root, string, error) {
 
 func (s *SafeFS) ReadFile(p string) ([]byte, error) { return s.ReadFileLimited(p, 8<<20) }
 
-func (s *SafeFS) ReadFileLimited(p string, limit int64) ([]byte, error) {
+func (s *SafeFS) open(p string) (*os.File, error) {
 	r, rel, err := s.root(p)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
-	f, err := r.Open(rel)
+	return r.Open(rel)
+}
+
+func (s *SafeFS) ReadFileLimited(p string, limit int64) ([]byte, error) {
+	f, err := s.open(p)
 	if err != nil {
 		return nil, err
 	}
@@ -54,6 +60,24 @@ func (s *SafeFS) ReadFileLimited(p string, limit int64) ([]byte, error) {
 		limit = 8 << 20
 	}
 	return io.ReadAll(io.LimitReader(f, limit))
+}
+
+// Procfs reports zero sizes. Reuse a fixed scratch page without retaining
+// the result or allocating a growing byte slice before converting to string.
+var textPages = sync.Pool{New: func() any { return new([4096]byte) }}
+
+func (s *SafeFS) readText(p string) (string, error) {
+	f, err := s.open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	page := textPages.Get().(*[4096]byte)
+	var out strings.Builder
+	_, err = io.CopyBuffer(&out, io.LimitReader(f, 1<<20), page[:])
+	clear(page[:])
+	textPages.Put(page)
+	return out.String(), err
 }
 
 func (s *SafeFS) ReadDir(p string) ([]string, error) {

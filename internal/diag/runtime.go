@@ -92,8 +92,9 @@ func (s *Service) agentStatus(ctx context.Context) (any, error) {
 		out["uptime_seconds"] = int64(time.Since(r.start).Seconds())
 		out["active_requests"] = r.active.Load()
 	}
-	isolation := s.isolation()
-	for _, line := range strings.Split(s.proc("self/status"), "\n") {
+	status := s.proc("self/status")
+	isolation := s.isolation(status)
+	for line := range strings.SplitSeq(status, "\n") {
 		if strings.HasPrefix(line, "VmRSS:") {
 			out["memory_rss_bytes"] = parseFirstUint(line[6:]) * 1024
 		}

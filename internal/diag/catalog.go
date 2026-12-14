@@ -9,7 +9,13 @@ import (
 )
 
 func (s *Service) metrics() []string {
-	all := s.registry()
+	all := make(map[string]handler)
+	for name := range coreTools {
+		all[name] = nil
+	}
+	if s.history != nil {
+		all["get_metrics_history"] = s.recent
+	}
 	maps.Copy(all, s.optionalTools())
 	maps.Copy(all, s.linuxTools(""))
 	maps.Copy(all, s.platformTools())
@@ -80,10 +86,13 @@ func (s *Service) dispatch(ctx context.Context, name string, args result) (any, 
 }
 
 func (s *Service) invoke(ctx context.Context, name string, args result) (any, error) {
-	fn := s.registry()[name]
-	if fn == nil {
-		fn = s.advanced(name)[name]
+	if fn := coreTools[name]; fn != nil {
+		return fn(s, ctx, args)
 	}
+	if name == "get_metrics_history" && s.history != nil {
+		return s.recent(ctx, args)
+	}
+	fn := s.advanced(name)[name]
 	if fn == nil {
 		fn = s.infrastructure(name)[name]
 	}

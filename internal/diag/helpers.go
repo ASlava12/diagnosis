@@ -16,11 +16,11 @@ func (s *Service) readTrim(path string) string {
 	if s == nil || s.FS == nil {
 		return ""
 	}
-	b, err := s.FS.ReadFileLimited(filepath.Clean(path), 1<<20)
+	b, err := s.FS.readText(filepath.Clean(path))
 	if err != nil {
 		return ""
 	}
-	return strings.TrimRight(strings.ToValidUTF8(string(b), "\ufffd"), "\n\x00")
+	return strings.TrimRight(strings.ToValidUTF8(b, "\ufffd"), "\n\x00")
 }
 
 func parseUint(s string) uint64 {
