@@ -70,7 +70,7 @@ Download SHA256SUMS, SHA256SUMS.sigstore.json and the required files from the sa
 
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity https://github.com/ASlava12/diagnosis/.github/workflows/release.yml@refs/tags/v1.0.0 \
+  --certificate-identity https://github.com/ASlava12/diagnosis/.github/workflows/release.yml@refs/tags/v1.0.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
@@ -78,7 +78,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 The administrative script runs locally as root. No lifecycle operation is reachable from MCP. Examples for a verified package on Jammy amd64 follow.
 
 ```sh
-deb=./agent-diagnostic_1.0.0-1+ubuntu22.04_amd64.deb
+deb=./agent-diagnostic_1.0.1-1+ubuntu22.04_amd64.deb
 sudo sh diagnosis-admin.sh --preflight "$deb"
 sudo env DIAG_NO_START=1 dpkg -i "$deb"
 sudo sh diagnosis-admin.sh --verify
@@ -141,7 +141,7 @@ Run `make release rpm` with Docker to build the complete release. The RPM target
 
 Use the verified offline installer above from the release directory. RPM preflight runs a test transaction. The actual transaction checks paths in the pre-install script. Dependencies including systemd must already be present. The release manifest covers the original RPM files. Use independently verified originals for offline rollback. Run `sudo /usr/lib/diagnosis/admin --verify` and check the service after installation. Review the [optional SELinux policy](security.md) before enabling it. For removal use `sudo rpm -e agent-diagnostic`.
 
-Run `sh deploy/rpm/test-matrix.sh arm64` or substitute `amd64` on an x86-64 build host. The tests use distribution containers with the host kernel. They cover installation, reinstallation, agent startup, key preservation, symlink rejection and removal. The CI job also boots Debian 12 and AlmaLinux 9 with their distribution kernels in offline QEMU guests. It upgrades from 0.10.0, verifies credentials and process restrictions, starts both timed collectors, rotates a key and checks removal. A separate AlmaLinux 9 guest tests the [agent under enforcing SELinux](security.md). Debian kernel guests also exercise SELinux and AppArmor.
+Run `sh deploy/rpm/test-matrix.sh arm64` or substitute `amd64` on an x86-64 build host. The tests use distribution containers with the host kernel. They cover installation, reinstallation, agent startup, key preservation, symlink rejection and removal. The CI job also boots Debian 12 and AlmaLinux 9 with their distribution kernels in offline QEMU guests. It upgrades from 1.0.0, verifies credentials and process restrictions, starts both timed collectors, rotates a key and checks removal. A separate AlmaLinux 9 guest tests the [agent under enforcing SELinux](security.md). Debian kernel guests also exercise SELinux and AppArmor.
 
 ### Signed DNF repository
 

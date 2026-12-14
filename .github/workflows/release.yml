@@ -94,16 +94,16 @@ jobs:
         run: docker run --rm -v "$PWD:/src:ro" -w /src debian:bookworm-slim bash deploy/security/test-vm.sh
       - name: Upgrade the previous package under Ubuntu 12.04 Upstart
         run: |
-          curl -fsSL --retry 3 https://github.com/ASlava12/diagnosis/releases/download/v0.10.0/agent-diagnostic_0.10.0-1%2Bubuntu12.04_amd64.deb -o /tmp/previous.deb
-          echo "3fd5c62f44843fb892ce5b37224d4c2b76b3a27e22b1022f8d333ee0bd3a8a86  /tmp/previous.deb" | sha256sum -c -
+          curl -fsSL --retry 3 https://github.com/ASlava12/diagnosis/releases/download/v1.0.0/agent-diagnostic_1.0.0-1%2Bubuntu12.04_amd64.deb -o /tmp/previous.deb
+          echo "64ce94c568b3646817df770a9c00c3722dff166455a9efa6cb55ac8c792a3148  /tmp/previous.deb" | sha256sum -c -
           DIAG_PREVIOUS_DEB=/tmp/previous.deb bash deploy/deb/test-precise-vm.sh
       - name: Upgrade under systemd on Debian 12 and AlmaLinux 9
         run: |
-          base=https://github.com/ASlava12/diagnosis/releases/download/v0.10.0
-          curl -fsSL --retry 3 "$base/agent-diagnostic_0.10.0-1%2Bdebian12_amd64.deb" -o /tmp/debian12.deb
-          curl -fsSL --retry 3 "$base/agent-diagnostic-0.10.0-1.el9.x86_64.rpm" -o /tmp/el9.rpm
-          echo "fc54cb7e7c7ea589e2ce80ec339572edd3e48c0320e449df60e39f91031fd7d0  /tmp/debian12.deb" | sha256sum -c -
-          echo "a95eab147eceb784cef010ec40b4c6c22e695ccef99f186840e3e7b5719a57a1  /tmp/el9.rpm" | sha256sum -c -
+          base=https://github.com/ASlava12/diagnosis/releases/download/v1.0.0
+          curl -fsSL --retry 3 "$base/agent-diagnostic_1.0.0-1%2Bdebian12_amd64.deb" -o /tmp/debian12.deb
+          curl -fsSL --retry 3 "$base/agent-diagnostic-1.0.0-1.el9.x86_64.rpm" -o /tmp/el9.rpm
+          echo "c06ea8dd9e281e87ed658af47906763119f79a6800e1176b490e98c80f004e77  /tmp/debian12.deb" | sha256sum -c -
+          echo "7b63dfde15c274901a3243cc380a95c6958b4ef380b44889b45efa7d88182b93  /tmp/el9.rpm" | sha256sum -c -
           docker build -t diagnosis-init-test:bookworm deploy/systemd-test
           docker build -t diagnosis-init-test:el9 -f deploy/systemd-test/EL.Dockerfile deploy/systemd-test
           docker run --rm --network none -v "$PWD:/src:ro" -v /tmp/debian12.deb:/previous.deb:ro diagnosis-init-test:bookworm
