@@ -105,7 +105,7 @@ func main() {
 					CodeModeLimits: codemode.Limits{MaxSteps: cfg.MaxSteps, MaxIterations: cfg.MaxIterations, MaxResultItems: cfg.MaxResultItems, MaxDepth: cfg.MaxJSONDepth},
 				})
 
-				return transportHandler(cfg, logger, mcpSrv)
+				return transportHandler(generation, cfg, logger, mcpSrv)
 			}
 			var restricted http.Handler
 			if keys.HasLinuxScope() {
@@ -208,7 +208,7 @@ func main() {
 	}
 }
 
-func transportHandler(cfg *config.Config, logger *slog.Logger, mcpSrv *mcp.Server) http.Handler {
+func transportHandler(generation context.Context, cfg *config.Config, logger *slog.Logger, mcpSrv *mcp.Server) http.Handler {
 	inner := http.NewServeMux()
 	if cfg.Transport == "streamable" || cfg.Transport == "both" {
 		opts := &mcp.StreamableHTTPOptions{
@@ -220,7 +220,8 @@ func transportHandler(cfg *config.Config, logger *slog.Logger, mcpSrv *mcp.Serve
 			DisableLocalhostProtection:   cfg.DisableLocalhostProtect,
 			MaxRequestBodyBytes:          cfg.MaxRequestBodyBytes,
 		}
-		inner.Handle(cfg.Path, mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpSrv }, opts))
+		stream := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpSrv }, opts)
+		inner.Handle(cfg.Path, generationSessions(generation, mcpSrv, stream))
 	}
 	if cfg.Transport == "sse" || cfg.Transport == "both" {
 		opts := &mcp.SSEOptions{

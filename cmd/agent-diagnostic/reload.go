@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"net/http"
+	"sync"
 	"sync/atomic"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // Replace authorization and both MCP transports together. A session must
@@ -34,4 +37,30 @@ func (h *rotatingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.handler.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// The SDK detaches stateful sessions from the HTTP request context. Wait
+// for initializations already in flight before taking the final snapshot.
+// Existing streams must remain free to unwind when their request is canceled.
+func generationSessions(ctx context.Context, srv *mcp.Server, next http.Handler) http.Handler {
+	var initializing sync.RWMutex
+	context.AfterFunc(ctx, func() {
+		initializing.Lock()
+		sessions := srv.Sessions()
+		initializing.Unlock()
+		for session := range sessions {
+			session.Close()
+		}
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.Header.Get("Mcp-Session-Id") == "" {
+			initializing.RLock()
+			defer initializing.RUnlock()
+			if ctx.Err() != nil {
+				http.Error(w, "session expired", http.StatusUnauthorized)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
